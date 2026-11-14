@@ -1,0 +1,745 @@
+using System.Globalization;
+using AssetSphere.API.Data;
+using AssetSphere.API.Data.Entities;
+using AssetSphere.API.Services;
+using ClosedXML.Excel;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using QRCoder;
+
+namespace AssetSphere.API.Controllers;
+
+[ApiController]
+[Route("api/assets")]
+[Authorize]
+public sealed class AssetsController(ApplicationDbContext db, IActivityService activity) : ControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> GetAssets(
+        [FromQuery(Name = "category_id")] string? categoryId,
+        [FromQuery] string? status,
+        [FromQuery] string? condition,
+        [FromQuery(Name = "department_id")] string? departmentId,
+        [FromQuery] string? search,
+        [FromQuery(Name = "warranty_status")] string? warrantyStatus,
+        [FromQuery] int page = 1,
+        [FromQuery] int limit = 25,
+        [FromQuery(Name = "sort_by")] string? sortBy = "created_at",
+        [FromQuery(Name = "sort_order")] string? sortOrder = "DESC",
+        CancellationToken cancellationToken = default)
+    {
+        var query = ChennaiAssets();
+        if (HasFilter(categoryId))
+            query = query.Where(asset => asset.CategoryId == categoryId);
+        if (HasFilter(status))
+            query = query.Where(asset => asset.Status == status);
+        if (HasFilter(condition))
+            query = query.Where(asset => asset.Condition == condition);
+        if (HasFilter(departmentId))
+            query = query.Where(asset => asset.DepartmentId == departmentId);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(asset =>
+                asset.AssetNumber.Contains(term) ||
+                asset.Name.Contains(term) ||
+                (asset.SerialNumber != null && asset.SerialNumber.Contains(term)) ||
+                (asset.Barcode != null && asset.Barcode.Contains(term)) ||
+                asset.Brand.Contains(term) ||
+                asset.Model.Contains(term) ||
+                db.Employees.Any(employee => employee.Id == asset.AssignedToEmployeeId &&
+                    (employee.FullName.Contains(term) || employee.EmployeeId.Contains(term))) ||
+                (asset.Location != null && (
+                    asset.Location.Room.Contains(term) ||
+                    asset.Location.Building.Contains(term))));
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        query = warrantyStatus switch
+        {
+            "active" => query.Where(asset => asset.WarrantyExpiry >= today),
+            "expired" => query.Where(asset => asset.WarrantyExpiry < today),
+            "expiring_soon" => query.Where(asset => asset.WarrantyExpiry >= today && asset.WarrantyExpiry <= today.AddDays(60)),
+            _ => query
+        };
+
+        var total = await query.CountAsync(cancellationToken);
+        var pageNumber = Math.Max(1, page);
+        var pageSize = Math.Clamp(limit, 1, 200);
+        var descending = !string.Equals(sortOrder, "ASC", StringComparison.OrdinalIgnoreCase);
+        query = (sortBy?.ToLowerInvariant(), descending) switch
+        {
+            ("asset_number", false) => query.OrderBy(asset => asset.AssetNumber),
+            ("asset_number", true) => query.OrderByDescending(asset => asset.AssetNumber),
+            ("name", false) => query.OrderBy(asset => asset.Name),
+            ("name", true) => query.OrderByDescending(asset => asset.Name),
+            ("status", false) => query.OrderBy(asset => asset.Status),
+            ("status", true) => query.OrderByDescending(asset => asset.Status),
+            ("condition", false) => query.OrderBy(asset => asset.Condition),
+            ("condition", true) => query.OrderByDescending(asset => asset.Condition),
+            ("brand", false) => query.OrderBy(asset => asset.Brand),
+            ("brand", true) => query.OrderByDescending(asset => asset.Brand),
+            ("purchase_date", false) => query.OrderBy(asset => asset.PurchaseDate),
+            ("purchase_date", true) => query.OrderByDescending(asset => asset.PurchaseDate),
+            ("created_at", false) => query.OrderBy(asset => asset.CreatedAt),
+            _ => query.OrderByDescending(asset => asset.CreatedAt)
+        };
+
+        var assets = await SelectAssets(query)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+        return Ok(new Dictionary<string, object>
+        {
+            ["assets"] = assets,
+            ["pagination"] = new Dictionary<string, object>
+            {
+                ["total"] = total,
+                ["page"] = pageNumber,
+                ["limit"] = pageSize,
+                ["totalPages"] = (int)Math.Ceiling(total / (double)pageSize)
+            }
+        });
+    }
+
+    [HttpGet("lookup/{queryValue}")]
+    public async Task<IActionResult> Lookup(string queryValue, CancellationToken cancellationToken)
+    {
+        var cleanQuery = CleanLookupValue(queryValue);
+        var asset = await SelectAssets(ChennaiAssets().Where(candidate =>
+                candidate.AssetNumber.ToUpper() == cleanQuery.ToUpper() ||
+                candidate.Id == cleanQuery ||
+                candidate.SerialNumber != null && candidate.SerialNumber.ToUpper() == cleanQuery.ToUpper() ||
+                candidate.Barcode != null && candidate.Barcode.ToUpper() == cleanQuery.ToUpper()))
+            .FirstOrDefaultAsync(cancellationToken);
+        return asset is null
+            ? NotFound(new { error = $"Asset matching '{cleanQuery}' was not found in the system." })
+            : Ok(new { asset });
+    }
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetAsset(string id, CancellationToken cancellationToken)
+    {
+        var asset = await SelectAssets(ChennaiAssets().Where(candidate =>
+                candidate.Id == id || candidate.AssetNumber == id))
+            .FirstOrDefaultAsync(cancellationToken);
+        if (asset is null)
+            return NotFound(new { error = "Asset not found" });
+
+        var assignmentHistory = await db.AssetAssignments
+            .Where(item => item.AssetId == asset.Id && item.PlantId == PlantScope.PlantId)
+            .OrderByDescending(item => item.AssignmentDate)
+            .ThenByDescending(item => item.CreatedAt)
+            .Select(item => new
+            {
+                item.Id,
+                item.AssetId,
+                item.EmployeeId,
+                item.PlantId,
+                item.DepartmentId,
+                item.AssignmentDate,
+                item.ExpectedReturnDate,
+                item.ActualReturnDate,
+                item.AssignmentType,
+                item.HandoverRemarks,
+                item.AssignedByUserId,
+                item.ReturnCondition,
+                item.ReturnRemarks,
+                item.ReceivedByUserId,
+                item.Status,
+                item.CreatedAt,
+                employee_name = item.Employee.FullName,
+                employee_code = item.Employee.EmployeeId,
+                employee_dept = item.Employee.Department
+            })
+            .ToListAsync(cancellationToken);
+        var maintenanceHistory = await db.MaintenanceTickets
+            .Where(item => item.AssetId == asset.Id)
+            .OrderByDescending(item => item.ReportedDate)
+            .Select(item => new
+            {
+                item.Id,
+                item.TicketNumber,
+                item.AssetId,
+                issue_description = item.ProblemDescription,
+                item.Priority,
+                item.Status,
+                item.ReportedDate,
+                resolved_date = item.CompletionDate,
+                item.VendorId,
+                vendor_name = item.Vendor == null ? null : item.Vendor.Name
+            })
+            .ToListAsync(cancellationToken);
+        var auditHistory = await db.AssetAuditItems
+            .Where(item => item.AssetId == asset.Id && item.AuditSession.PlantId == PlantScope.PlantId)
+            .OrderByDescending(item => item.ScannedAt)
+            .Select(item => new
+            {
+                item.Id,
+                item.AuditSessionId,
+                item.AssetId,
+                status = item.VerificationStatus,
+                item.ScannedAt,
+                remarks = item.DiscrepancyNotes,
+                audit_number = item.AuditSession.AuditNumber,
+                audit_title = item.AuditSession.Title
+            })
+            .ToListAsync(cancellationToken);
+        var disposalInfo = await db.AssetDisposals
+            .Where(item => item.AssetId == asset.Id)
+            .Select(item => new
+            {
+                item.Id,
+                item.AssetId,
+                item.RetirementReason,
+                item.RetirementDate,
+                item.AssetCondition,
+                item.DataWipingConfirmed,
+                item.DisposalMethod,
+                item.ScrapValue,
+                item.DisposalVendor,
+                item.ApprovedByUserId,
+                item.Remarks,
+                item.CreatedAt,
+                approved_by_name = db.Users.Where(user => user.Id == item.ApprovedByUserId).Select(user => user.FullName).FirstOrDefault()
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        var activityLogs = await db.ActivityLogs
+            .Where(log => log.EntityType == "Asset" &&
+                (log.EntityId == asset.Id || log.EntityReference == asset.AssetNumber))
+            .OrderByDescending(log => log.Timestamp)
+            .ToListAsync(cancellationToken);
+        return Ok(new Dictionary<string, object>
+        {
+            ["asset"] = asset,
+            ["assignmentHistory"] = assignmentHistory,
+            ["maintenanceHistory"] = maintenanceHistory,
+            ["auditHistory"] = auditHistory,
+            ["disposalInfo"] = disposalInfo!,
+            ["activityLogs"] = activityLogs
+        });
+    }
+
+    [HttpGet("export")]
+    public async Task<IActionResult> ExportAssets(
+        [FromQuery] string? format,
+        [FromQuery(Name = "category_id")] string? categoryId,
+        [FromQuery] string? status,
+        CancellationToken cancellationToken)
+    {
+        var assets = ChennaiAssets();
+        if (HasFilter(categoryId))
+            assets = assets.Where(asset => asset.CategoryId == categoryId);
+        if (HasFilter(status))
+            assets = assets.Where(asset => asset.Status == status);
+        var rows = await assets.OrderBy(asset => asset.AssetNumber)
+            .Select(asset => new
+            {
+                asset.AssetNumber,
+                asset.Name,
+                category = asset.Category.Name,
+                asset.Brand,
+                asset.Model,
+                asset.SerialNumber,
+                plant = asset.Plant.Name,
+                building = asset.Location == null ? null : asset.Location.Building,
+                room = asset.Location == null ? null : asset.Location.Room,
+                rack = asset.Location == null ? null : asset.Location.Rack,
+                asset.Status,
+                asset.Condition,
+                asset.PurchaseDate,
+                asset.PurchaseCost,
+                vendor = asset.Vendor == null ? null : asset.Vendor.Name,
+                asset.WarrantyExpiry,
+                assigned_to = db.Employees.Where(employee => employee.Id == asset.AssignedToEmployeeId).Select(employee => employee.FullName).FirstOrDefault(),
+                emp_code = db.Employees.Where(employee => employee.Id == asset.AssignedToEmployeeId).Select(employee => employee.EmployeeId).FirstOrDefault(),
+                processor = asset.AssetSpecification == null ? null : asset.AssetSpecification.Processor,
+                ram = asset.AssetSpecification == null ? null : asset.AssetSpecification.Ram,
+                storage = asset.AssetSpecification == null ? null : asset.AssetSpecification.Storage,
+                ip_address = asset.AssetSpecification == null ? null : asset.AssetSpecification.IpAddress
+            }).ToListAsync(cancellationToken);
+
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("Asset Register");
+        var headers = new[]
+        {
+            "Asset Number", "Asset Name", "Category", "Brand", "Model", "Serial Number", "Plant",
+            "Building", "Room / Rack", "Status", "Condition", "Purchase Date", "Cost (INR)",
+            "Vendor", "Warranty Expiry", "Assigned To", "Employee ID", "Processor", "RAM", "Storage", "IP Address"
+        };
+        for (var index = 0; index < headers.Length; index++)
+        {
+            sheet.Cell(1, index + 1).Value = headers[index];
+            sheet.Cell(1, index + 1).Style.Font.Bold = true;
+        }
+        for (var index = 0; index < rows.Count; index++)
+        {
+            var asset = rows[index];
+            var cells = new object?[]
+            {
+                asset.AssetNumber, asset.Name, asset.category, asset.Brand, asset.Model, asset.SerialNumber,
+                asset.plant, asset.building, $"{asset.room ?? ""} {(asset.rack is null ? "" : $"({asset.rack})")}".Trim(),
+                asset.Status, asset.Condition, asset.PurchaseDate?.ToString("yyyy-MM-dd"),
+                asset.PurchaseCost, asset.vendor, asset.WarrantyExpiry?.ToString("yyyy-MM-dd"),
+                asset.assigned_to, asset.emp_code, asset.processor, asset.ram, asset.storage, asset.ip_address
+            };
+            for (var column = 0; column < cells.Length; column++)
+                sheet.Cell(index + 2, column + 1).Value = XLCellValue.FromObject(cells[column]);
+        }
+        sheet.Columns().AdjustToContents();
+        using var stream = new MemoryStream();
+        if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
+        {
+            var csv = new System.Text.StringBuilder();
+            csv.AppendLine(string.Join(",", headers.Select(EscapeCsv)));
+            foreach (var row in rows)
+            {
+                var values = new[]
+                {
+                    row.AssetNumber, row.Name, row.category, row.Brand, row.Model, row.SerialNumber ?? "",
+                    row.plant, row.building ?? "", $"{row.room ?? ""} {(row.rack is null ? "" : $"({row.rack})")}".Trim(),
+                    row.Status, row.Condition, row.PurchaseDate?.ToString("yyyy-MM-dd") ?? "",
+                    row.PurchaseCost?.ToString(CultureInfo.InvariantCulture) ?? "", row.vendor ?? "",
+                    row.WarrantyExpiry?.ToString("yyyy-MM-dd") ?? "", row.assigned_to ?? "", row.emp_code ?? "",
+                    row.processor ?? "", row.ram ?? "", row.storage ?? "", row.ip_address ?? ""
+                };
+                csv.AppendLine(string.Join(",", values.Select(EscapeCsv)));
+            }
+            return File(System.Text.Encoding.UTF8.GetBytes(csv.ToString()), "text/csv", "AssetSphere-Asset-Register.csv");
+        }
+        workbook.SaveAs(stream);
+        return File(stream.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "AssetSphere-Asset-Register.xlsx");
+    }
+
+    [HttpGet("{id}/qr")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetQrCode(string id, CancellationToken cancellationToken)
+    {
+        var asset = await db.Assets.Where(item =>
+                item.PlantId == PlantScope.PlantId && !item.IsDeleted &&
+                (item.Id == id || item.AssetNumber == id))
+            .Select(item => new { item.AssetNumber, item.Name, item.Brand, item.Model })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (asset is null)
+            return NotFound(new { error = "Asset not found in Chennai Plant." });
+        using var generator = new QRCodeGenerator();
+        using var qrData = generator.CreateQrCode(asset.AssetNumber, QRCodeGenerator.ECCLevel.H);
+        var png = new PngByteQRCode(qrData);
+        var bytes = png.GetGraphic(10);
+        return Ok(new
+        {
+            asset_number = asset.AssetNumber,
+            asset.Name,
+            qr_data = asset.AssetNumber,
+            qr_image = $"data:image/png;base64,{Convert.ToBase64String(bytes)}"
+        });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer,Store Manager")]
+    public async Task<IActionResult> CreateAsset([FromBody] CreateAssetBody body, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(body.Name) || string.IsNullOrWhiteSpace(body.CategoryId) ||
+            string.IsNullOrWhiteSpace(body.PlantId) || string.IsNullOrWhiteSpace(body.Brand) ||
+            string.IsNullOrWhiteSpace(body.Model))
+            return BadRequest(new { error = "Name, Category, Plant, Brand, and Model are required" });
+        if (!body.PlantId.Equals(PlantScope.PlantId, StringComparison.OrdinalIgnoreCase))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Assets can only be created for Chennai Plant." });
+        if (!await db.AssetCategories.AnyAsync(item => item.Id == body.CategoryId, cancellationToken))
+            return BadRequest(new { error = "Asset category was not found." });
+        var referenceError = await ValidateAssetReferencesAsync(body.DepartmentId, body.LocationId, body.VendorId, body.ModelId, body.CategoryId, cancellationToken);
+        if (referenceError is not null)
+            return BadRequest(new { error = referenceError });
+        if (!string.IsNullOrWhiteSpace(body.SerialNumber) &&
+            await db.Assets.AnyAsync(item => item.SerialNumber == body.SerialNumber.Trim() && !item.IsDeleted, cancellationToken))
+            return BadRequest(new { error = $"An asset with Serial Number '{body.SerialNumber}' already exists." });
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var category = await db.AssetCategories.FirstAsync(item => item.Id == body.CategoryId, cancellationToken);
+        var assetNumber = await NextAssetNumberAsync(category.Prefix, cancellationToken);
+        var assetId = $"ast-{assetNumber.ToLowerInvariant()}";
+        var now = DateTime.UtcNow;
+        var purchaseDate = body.PurchaseDate ?? DateOnly.FromDateTime(now);
+        var asset = new Asset
+        {
+            Id = assetId,
+            AssetNumber = assetNumber,
+            SerialNumber = string.IsNullOrWhiteSpace(body.SerialNumber) ? null : body.SerialNumber.Trim(),
+            Barcode = string.IsNullOrWhiteSpace(body.Barcode) ? null : body.Barcode.Trim(),
+            Name = body.Name.Trim(),
+            CategoryId = body.CategoryId,
+            ModelId = body.ModelId,
+            Brand = body.Brand.Trim(),
+            Model = body.Model.Trim(),
+            PlantId = PlantScope.PlantId,
+            DepartmentId = body.DepartmentId,
+            LocationId = body.LocationId,
+            Status = "Available",
+            Condition = body.Condition ?? "New",
+            PurchaseDate = purchaseDate,
+            PurchaseCost = body.PurchaseCost ?? 0m,
+            VendorId = body.VendorId,
+            PoNumber = body.PoNumber,
+            InvoiceNumber = body.InvoiceNumber,
+            WarrantyStart = body.WarrantyStart ?? purchaseDate,
+            WarrantyExpiry = body.WarrantyExpiry,
+            AmcDetails = body.AmcDetails,
+            ImageUrl = body.ImageUrl,
+            Description = body.Description,
+            QrCodeData = assetNumber,
+            CreatedAt = now,
+            UpdatedAt = now,
+            IsDeleted = false
+        };
+        db.Assets.Add(asset);
+        db.AssetSpecifications.Add(new AssetSpecification
+        {
+            Id = $"spec-{assetId}",
+            AssetId = assetId,
+            Processor = body.Processor,
+            Ram = body.Ram,
+            Storage = body.Storage,
+            Os = body.Os,
+            IpAddress = body.IpAddress,
+            MacAddress = body.MacAddress,
+            Hostname = body.Hostname,
+            PortCount = body.PortCount,
+            CustomSpecsJson = body.CustomSpecsJson
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
+        await activity.LogAsync(userId, User.Identity?.Name ?? userId, "ASSET_CREATED", "Asset", assetId, assetNumber,
+            newValues: new { assetNumber, asset.Name, asset.Brand, asset.Model, plant_id = asset.PlantId, asset.Condition },
+            remarks: $"Registered asset {assetNumber} ({asset.Name})",
+            cancellationToken: cancellationToken);
+        await activity.NotifyAsync(null, "New Asset Registered",
+            $"{assetNumber} ({asset.Brand} {asset.Model}) added to inventory in Chennai Plant",
+            "info", $"/inventory/{assetId}", cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            asset = await SelectAssets(ChennaiAssets().Where(item => item.Id == assetId)).FirstAsync(cancellationToken),
+            asset_number = assetNumber
+        });
+    }
+
+    [HttpPut("{id}")]
+    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer")]
+    public async Task<IActionResult> UpdateAsset(string id, [FromBody] UpdateAssetBody body, CancellationToken cancellationToken)
+    {
+        var asset = await db.Assets.FirstOrDefaultAsync(item =>
+            item.Id == id && item.PlantId == PlantScope.PlantId && !item.IsDeleted, cancellationToken);
+        if (asset is null)
+            return NotFound(new { error = "Asset not found" });
+        if (body.PlantId is not null && body.PlantId != PlantScope.PlantId)
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Assets cannot be moved to another plant." });
+        var referenceError = await ValidateAssetReferencesAsync(body.DepartmentId, body.LocationId, body.VendorId, null, asset.CategoryId, cancellationToken);
+        if (referenceError is not null)
+            return BadRequest(new { error = referenceError });
+        if (body.SerialNumber is not null &&
+            await db.Assets.AnyAsync(item => item.Id != id && item.SerialNumber == body.SerialNumber.Trim() && !item.IsDeleted, cancellationToken))
+            return BadRequest(new { error = "Serial number is already assigned to another asset." });
+
+        asset.Name = body.Name ?? asset.Name;
+        asset.DepartmentId = body.DepartmentId ?? asset.DepartmentId;
+        asset.LocationId = body.LocationId ?? asset.LocationId;
+        asset.Condition = body.Condition ?? asset.Condition;
+        asset.PurchaseDate = body.PurchaseDate ?? asset.PurchaseDate;
+        asset.PurchaseCost = body.PurchaseCost ?? asset.PurchaseCost;
+        asset.VendorId = body.VendorId ?? asset.VendorId;
+        asset.PoNumber = body.PoNumber ?? asset.PoNumber;
+        asset.InvoiceNumber = body.InvoiceNumber ?? asset.InvoiceNumber;
+        asset.WarrantyStart = body.WarrantyStart ?? asset.WarrantyStart;
+        asset.WarrantyExpiry = body.WarrantyExpiry ?? asset.WarrantyExpiry;
+        asset.AmcDetails = body.AmcDetails ?? asset.AmcDetails;
+        asset.SerialNumber = body.SerialNumber ?? asset.SerialNumber;
+        asset.Barcode = body.Barcode ?? asset.Barcode;
+        asset.Description = body.Description ?? asset.Description;
+        asset.ImageUrl = body.ImageUrl ?? asset.ImageUrl;
+        asset.UpdatedAt = DateTime.UtcNow;
+        var spec = await db.AssetSpecifications.FirstOrDefaultAsync(item => item.AssetId == id, cancellationToken);
+        if (spec is null)
+        {
+            spec = new AssetSpecification { Id = $"spec-{id}", AssetId = id };
+            db.AssetSpecifications.Add(spec);
+        }
+        spec.Processor = body.Processor;
+        spec.Ram = body.Ram;
+        spec.Storage = body.Storage;
+        spec.Os = body.Os;
+        spec.IpAddress = body.IpAddress;
+        spec.MacAddress = body.MacAddress;
+        spec.Hostname = body.Hostname;
+        spec.PortCount = body.PortCount;
+        await db.SaveChangesAsync(cancellationToken);
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
+        await activity.LogAsync(userId, User.Identity?.Name ?? userId, "ASSET_UPDATED", "Asset", id, asset.AssetNumber,
+            previousValues: new { condition = asset.Condition, location_id = asset.LocationId },
+            newValues: new { body.Condition, location_id = body.LocationId },
+            remarks: $"Updated details for {asset.AssetNumber}",
+            cancellationToken: cancellationToken);
+        return Ok(new { asset = await SelectAssets(ChennaiAssets().Where(item => item.Id == id)).FirstAsync(cancellationToken) });
+    }
+
+    [HttpPost("{id}/retire")]
+    [Authorize(Roles = "Super Admin,IT Administrator")]
+    public async Task<IActionResult> RetireAsset(string id, [FromBody] RetireAssetBody body, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(body.RetirementReason) || string.IsNullOrWhiteSpace(body.DisposalMethod))
+            return BadRequest(new { error = "Retirement reason and disposal method are required" });
+        var asset = await db.Assets.FirstOrDefaultAsync(item =>
+            item.Id == id && item.PlantId == PlantScope.PlantId && !item.IsDeleted, cancellationToken);
+        if (asset is null)
+            return NotFound(new { error = "Asset not found" });
+        if (asset.Status == "Retired")
+            return BadRequest(new { error = "Asset is already marked as Retired" });
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
+        db.AssetDisposals.Add(new AssetDisposal
+        {
+            Id = $"disp-{Guid.NewGuid():N}",
+            AssetId = asset.Id,
+            RetirementReason = body.RetirementReason,
+            RetirementDate = body.RetirementDate ?? DateOnly.FromDateTime(DateTime.UtcNow),
+            AssetCondition = body.AssetCondition ?? asset.Condition,
+            DataWipingConfirmed = body.DataWipingConfirmed,
+            DisposalMethod = body.DisposalMethod,
+            ScrapValue = body.ScrapValue,
+            DisposalVendor = body.DisposalVendor,
+            ApprovedByUserId = userId,
+            Remarks = body.Remarks,
+            CreatedAt = DateTime.UtcNow
+        });
+        asset.Status = "Retired";
+        asset.Condition = body.AssetCondition ?? asset.Condition;
+        asset.AssignedToEmployeeId = null;
+        asset.CurrentCustodian = null;
+        asset.AssignedDate = null;
+        asset.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        await activity.LogAsync(userId, User.Identity?.Name ?? userId, "ASSET_RETIRED", "Asset", id, asset.AssetNumber,
+            previousValues: new { status = "Active" },
+            newValues: new { status = "Retired", body.DisposalMethod, body.ScrapValue },
+            remarks: $"Disposed via {body.DisposalMethod}. Reason: {body.RetirementReason}",
+            cancellationToken: cancellationToken);
+        return Ok(new { success = true, message = $"Asset {asset.AssetNumber} has been retired." });
+    }
+
+    private IQueryable<Asset> ChennaiAssets() =>
+        db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted);
+
+    private async Task<string?> ValidateAssetReferencesAsync(
+        string? departmentId,
+        string? locationId,
+        string? vendorId,
+        string? modelId,
+        string categoryId,
+        CancellationToken cancellationToken)
+    {
+        if (departmentId is not null &&
+            !await db.Departments.AnyAsync(item => item.Id == departmentId && item.PlantId == PlantScope.PlantId, cancellationToken))
+            return "Department is not available in Chennai Plant.";
+        if (locationId is not null &&
+            !await db.Locations.AnyAsync(item => item.Id == locationId && item.PlantId == PlantScope.PlantId, cancellationToken))
+            return "Location is not available in Chennai Plant.";
+        if (vendorId is not null && !await db.Vendors.AnyAsync(item => item.Id == vendorId, cancellationToken))
+            return "Vendor was not found.";
+        if (modelId is not null &&
+            !await db.AssetModels.AnyAsync(item => item.Id == modelId && item.CategoryId == categoryId, cancellationToken))
+            return "Model does not belong to the selected asset category.";
+        return null;
+    }
+
+    private async Task<string> NextAssetNumberAsync(string prefix, CancellationToken cancellationToken)
+    {
+        var existingNumbers = await db.Assets
+            .Where(asset => asset.AssetNumber.StartsWith($"{prefix}-"))
+            .Select(asset => asset.AssetNumber)
+            .ToListAsync(cancellationToken);
+        var next = existingNumbers.Select(number =>
+        {
+            var suffix = number.Split('-').Last();
+            return int.TryParse(suffix, out var value) ? value : 0;
+        }).DefaultIfEmpty(0).Max() + 1;
+        string candidate;
+        do
+        {
+            candidate = $"{prefix}-{next++:D6}";
+        } while (existingNumbers.Contains(candidate, StringComparer.OrdinalIgnoreCase));
+        return candidate;
+    }
+
+    private static string EscapeCsv(string? value)
+    {
+        value ??= string.Empty;
+        return $"\"{value.Replace("\"", "\"\"")}\"";
+    }
+
+    private static bool HasFilter(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && !value.Equals("all", StringComparison.OrdinalIgnoreCase);
+
+    private static string CleanLookupValue(string value)
+    {
+        var query = value.Trim();
+        var marker = query.IndexOf("asset/", StringComparison.OrdinalIgnoreCase);
+        if (marker >= 0)
+        {
+            query = query[(marker + "asset/".Length)..].Split('/')[0].Split('?')[0];
+        }
+        else if (query.Contains("://", StringComparison.Ordinal))
+        {
+            query = query.Split('/').Last();
+        }
+        return query;
+    }
+
+    private IQueryable<AssetResponse> SelectAssets(IQueryable<Asset> assets) =>
+        assets.Select(asset => new AssetResponse
+        {
+            Id = asset.Id,
+            AssetNumber = asset.AssetNumber,
+            SerialNumber = asset.SerialNumber,
+            Barcode = asset.Barcode,
+            Name = asset.Name,
+            CategoryId = asset.CategoryId,
+            ModelId = asset.ModelId,
+            Brand = asset.Brand,
+            Model = asset.Model,
+            PlantId = asset.PlantId,
+            DepartmentId = asset.DepartmentId,
+            LocationId = asset.LocationId,
+            Status = asset.Status,
+            Condition = asset.Condition,
+            PurchaseDate = asset.PurchaseDate,
+            PurchaseCost = asset.PurchaseCost,
+            VendorId = asset.VendorId,
+            PoNumber = asset.PoNumber,
+            InvoiceNumber = asset.InvoiceNumber,
+            WarrantyStart = asset.WarrantyStart,
+            WarrantyExpiry = asset.WarrantyExpiry,
+            AmcDetails = asset.AmcDetails,
+            AssignedToEmployeeId = asset.AssignedToEmployeeId,
+            AssignedDate = asset.AssignedDate,
+            CurrentCustodian = asset.CurrentCustodian,
+            ImageUrl = asset.ImageUrl,
+            Description = asset.Description,
+            QrCodeData = asset.QrCodeData,
+            CreatedAt = asset.CreatedAt,
+            UpdatedAt = asset.UpdatedAt,
+            CategoryName = asset.Category.Name,
+            CategoryType = asset.Category.Type,
+            CategoryIcon = asset.Category.Icon,
+            PlantName = asset.Plant.Name,
+            PlantCode = asset.Plant.Code,
+            LocationBuilding = asset.Location == null ? null : asset.Location.Building,
+            LocationFloor = asset.Location == null ? null : asset.Location.Floor,
+            LocationRoom = asset.Location == null ? null : asset.Location.Room,
+            LocationRack = asset.Location == null ? null : asset.Location.Rack,
+            AssignedEmployeeName = db.Employees.Where(employee => employee.Id == asset.AssignedToEmployeeId).Select(employee => employee.FullName).FirstOrDefault(),
+            AssignedEmployeeCode = db.Employees.Where(employee => employee.Id == asset.AssignedToEmployeeId).Select(employee => employee.EmployeeId).FirstOrDefault(),
+            AssignedEmployeeDept = db.Employees.Where(employee => employee.Id == asset.AssignedToEmployeeId).Select(employee => employee.Department).FirstOrDefault(),
+            AssignedEmployeeEmail = db.Employees.Where(employee => employee.Id == asset.AssignedToEmployeeId).Select(employee => employee.Email).FirstOrDefault(),
+            AssignedEmployeePhone = db.Employees.Where(employee => employee.Id == asset.AssignedToEmployeeId).Select(employee => employee.Phone).FirstOrDefault(),
+            VendorName = asset.Vendor == null ? null : asset.Vendor.Name,
+            VendorEmail = asset.Vendor == null ? null : asset.Vendor.Email,
+            VendorPhone = asset.Vendor == null ? null : asset.Vendor.Phone,
+            Processor = asset.AssetSpecification == null ? null : asset.AssetSpecification.Processor,
+            Ram = asset.AssetSpecification == null ? null : asset.AssetSpecification.Ram,
+            Storage = asset.AssetSpecification == null ? null : asset.AssetSpecification.Storage,
+            Os = asset.AssetSpecification == null ? null : asset.AssetSpecification.Os,
+            IpAddress = asset.AssetSpecification == null ? null : asset.AssetSpecification.IpAddress,
+            MacAddress = asset.AssetSpecification == null ? null : asset.AssetSpecification.MacAddress,
+            Hostname = asset.AssetSpecification == null ? null : asset.AssetSpecification.Hostname,
+            PortCount = asset.AssetSpecification == null ? null : asset.AssetSpecification.PortCount,
+            CustomSpecsJson = asset.AssetSpecification == null ? null : asset.AssetSpecification.CustomSpecsJson
+        });
+
+    public sealed class AssetResponse
+    {
+        public string Id { get; init; } = "";
+        public string AssetNumber { get; init; } = "";
+        public string? SerialNumber { get; init; }
+        public string? Barcode { get; init; }
+        public string Name { get; init; } = "";
+        public string CategoryId { get; init; } = "";
+        public string? ModelId { get; init; }
+        public string Brand { get; init; } = "";
+        public string Model { get; init; } = "";
+        public string PlantId { get; init; } = "";
+        public string? DepartmentId { get; init; }
+        public string? LocationId { get; init; }
+        public string Status { get; init; } = "";
+        public string Condition { get; init; } = "";
+        public DateOnly? PurchaseDate { get; init; }
+        public decimal? PurchaseCost { get; init; }
+        public string? VendorId { get; init; }
+        public string? PoNumber { get; init; }
+        public string? InvoiceNumber { get; init; }
+        public DateOnly? WarrantyStart { get; init; }
+        public DateOnly? WarrantyExpiry { get; init; }
+        public string? AmcDetails { get; init; }
+        public string? AssignedToEmployeeId { get; init; }
+        public DateOnly? AssignedDate { get; init; }
+        public string? CurrentCustodian { get; init; }
+        public string? ImageUrl { get; init; }
+        public string? Description { get; init; }
+        public string? QrCodeData { get; init; }
+        public DateTime CreatedAt { get; init; }
+        public DateTime UpdatedAt { get; init; }
+        public string CategoryName { get; init; } = "";
+        public string CategoryType { get; init; } = "";
+        public string? CategoryIcon { get; init; }
+        public string PlantName { get; init; } = "";
+        public string PlantCode { get; init; } = "";
+        public string? LocationBuilding { get; init; }
+        public string? LocationFloor { get; init; }
+        public string? LocationRoom { get; init; }
+        public string? LocationRack { get; init; }
+        public string? AssignedEmployeeName { get; init; }
+        public string? AssignedEmployeeCode { get; init; }
+        public string? AssignedEmployeeDept { get; init; }
+        public string? AssignedEmployeeEmail { get; init; }
+        public string? AssignedEmployeePhone { get; init; }
+        public string? VendorName { get; init; }
+        public string? VendorEmail { get; init; }
+        public string? VendorPhone { get; init; }
+        public string? Processor { get; init; }
+        public string? Ram { get; init; }
+        public string? Storage { get; init; }
+        public string? Os { get; init; }
+        public string? IpAddress { get; init; }
+        public string? MacAddress { get; init; }
+        public string? Hostname { get; init; }
+        public int? PortCount { get; init; }
+        public string? CustomSpecsJson { get; init; }
+    }
+
+    public sealed record CreateAssetBody(
+        string? Name, string? CategoryId, string? ModelId, string? Brand, string? Model,
+        string? PlantId, string? DepartmentId, string? LocationId, string? Condition,
+        DateOnly? PurchaseDate, decimal? PurchaseCost, string? VendorId, string? PoNumber,
+        string? InvoiceNumber, DateOnly? WarrantyStart, DateOnly? WarrantyExpiry,
+        string? AmcDetails, string? SerialNumber, string? Barcode, string? Description,
+        string? ImageUrl, string? Processor, string? Ram, string? Storage, string? Os,
+        string? IpAddress, string? MacAddress, string? Hostname, int? PortCount, string? CustomSpecsJson);
+
+    public sealed record UpdateAssetBody(
+        string? Name, string? PlantId, string? DepartmentId, string? LocationId, string? Condition,
+        DateOnly? PurchaseDate, decimal? PurchaseCost, string? VendorId, string? PoNumber,
+        string? InvoiceNumber, DateOnly? WarrantyStart, DateOnly? WarrantyExpiry,
+        string? AmcDetails, string? SerialNumber, string? Barcode, string? Description,
+        string? ImageUrl, string? Processor, string? Ram, string? Storage, string? Os,
+        string? IpAddress, string? MacAddress, string? Hostname, int? PortCount);
+
+    public sealed record RetireAssetBody(
+        string? RetirementReason, DateOnly? RetirementDate, string? AssetCondition,
+        bool DataWipingConfirmed, string? DisposalMethod, decimal? ScrapValue,
+        string? DisposalVendor, string? Remarks);
+}

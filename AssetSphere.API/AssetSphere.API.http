@@ -1,0 +1,43 @@
+@AssetSphere.API_HostAddress = http://localhost:5000
+@token = replace-with-jwt-from-login
+
+### Health
+GET {{AssetSphere.API_HostAddress}}/api/health
+Accept: application/json
+
+### Demo accounts (Development only)
+GET {{AssetSphere.API_HostAddress}}/api/auth/demo-users
+Accept: application/json
+
+### Login
+POST {{AssetSphere.API_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@dixon.demo",
+  "password": "admin123"
+}
+
+### Current user
+GET {{AssetSphere.API_HostAddress}}/api/auth/me
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Chennai plant metadata
+GET {{AssetSphere.API_HostAddress}}/api/meta/plants
+Accept: application/json
+
+### Software license dashboard
+GET {{AssetSphere.API_HostAddress}}/api/licenses/dashboard
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Software license inventory
+GET {{AssetSphere.API_HostAddress}}/api/licenses
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Asset inventory
+GET {{AssetSphere.API_HostAddress}}/api/assets?page=1&limit=25
+Authorization: Bearer {{token}}
+Accept: application/json
