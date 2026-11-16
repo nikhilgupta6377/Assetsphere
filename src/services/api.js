@@ -68,6 +68,14 @@ const api = {
   updateAsset: (id, data) => request(`/assets/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   retireAsset: (id, data) => request(`/assets/${id}/retire`, { method: "POST", body: JSON.stringify(data) }),
   getAssetQR: (id) => request(`/assets/${id}/qr`),
+  getTechnicalSpecificationFields: (categoryId) => request(`/technical-specifications?category_id=${encodeURIComponent(categoryId)}`),
+  createTechnicalSpecificationField: (data) => request("/technical-specifications", { method: "POST", body: JSON.stringify(data) }),
+  updateTechnicalSpecificationField: (id, data) => request(`/technical-specifications/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  setTechnicalSpecificationFieldEnabled: (id, categoryId, isEnabled) => request(`/technical-specifications/${id}/enabled`, {
+    method: "PATCH",
+    body: JSON.stringify({ category_id: categoryId, is_enabled: isEnabled })
+  }),
+  deleteTechnicalSpecificationField: (id, categoryId) => request(`/technical-specifications/${id}?category_id=${encodeURIComponent(categoryId)}`, { method: "DELETE" }),
   // Requests & Availability
   getRequests: (params = {}) => {
     const query = new URLSearchParams(params).toString();

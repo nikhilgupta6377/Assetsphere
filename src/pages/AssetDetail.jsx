@@ -6,13 +6,16 @@ import {
   Wrench,
   CheckCircle2,
   Trash2,
-  ArrowLeft
+  ArrowLeft,
+  Pencil
 } from "lucide-react";
 import QRCode from "qrcode";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { StatusBadge, ConditionBadge } from "../components/StatusBadge.jsx";
 import { PrintLabelModal } from "../components/PrintLabelModal.jsx";
+import { TechnicalSpecificationEditorModal } from "../components/TechnicalSpecificationEditorModal.jsx";
+import { TechnicalSpecificationValues } from "../components/TechnicalSpecificationFields.jsx";
 const AssetDetail = ({ assetId, onNavigate, onBack }) => {
   const { user } = useAuth();
   const [asset, setAsset] = useState(null);
@@ -22,11 +25,15 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
   const [activityLogs, setActivityLogs] = useState([]);
   const [disposalInfo, setDisposalInfo] = useState(null);
   const [assignedLicenses, setAssignedLicenses] = useState([]);
+  const [technicalSpecificationFields, setTechnicalSpecificationFields] = useState([]);
+  const [technicalSpecificationValues, setTechnicalSpecificationValues] = useState({});
+  const [technicalSpecificationError, setTechnicalSpecificationError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showMaintenanceModal, setShowMaintenanceModal] = useState(false);
   const [showRetireModal, setShowRetireModal] = useState(false);
+  const [showSpecificationEditor, setShowSpecificationEditor] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
@@ -44,6 +51,11 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
         api.getAsset(assetId),
         api.getLicensesByAsset(assetId).catch(() => ({ licenses: [] }))
       ]);
+      const specificationResponse = res.asset?.category_id
+        ? await api.getTechnicalSpecificationFields(res.asset.category_id)
+          .then((fields) => ({ fields, error: null }))
+          .catch((error) => ({ fields: [], error: error.message || "Could not load technical specification fields." }))
+        : { fields: [], error: "Asset category is unavailable; technical specification fields could not be loaded." };
       setAsset(res.asset);
       setAssignmentHistory(res.assignmentHistory || []);
       setMaintenanceHistory(res.maintenanceHistory || []);
@@ -51,6 +63,17 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
       setActivityLogs(res.activityLogs || []);
       setDisposalInfo(res.disposalInfo || null);
       setAssignedLicenses(licRes.licenses || []);
+      setTechnicalSpecificationFields(specificationResponse.fields);
+      setTechnicalSpecificationError(specificationResponse.error);
+      try {
+        const values = JSON.parse(res.asset?.custom_specs_json || "{}");
+        if (!values || Array.isArray(values) || typeof values !== "object")
+          throw new Error("Saved technical specifications are not a JSON object.");
+        setTechnicalSpecificationValues(values);
+      } catch {
+        setTechnicalSpecificationValues({});
+        setTechnicalSpecificationError("Saved technical specification data could not be read; it has been left unchanged.");
+      }
       if (res.asset?.asset_number) {
         QRCode.toDataURL(res.asset.asset_number, {
           width: 180,
@@ -248,44 +271,27 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
           ] })
         ] }),
         /* @__PURE__ */ jsxs("div", { className: "bg-white p-5 rounded-xl border border-slate-200 shadow-xs", children: [
-          /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400 mb-4", children: "Technical Specifications" }),
-          /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs", children: [
-            asset.processor && /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-slate-400 block", children: "Processor (CPU)" }),
-              /* @__PURE__ */ jsx("span", { className: "font-semibold text-slate-900 mt-0.5 block", children: asset.processor })
-            ] }),
-            asset.ram && /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-slate-400 block", children: "Installed RAM" }),
-              /* @__PURE__ */ jsx("span", { className: "font-semibold text-slate-900 mt-0.5 block", children: asset.ram })
-            ] }),
-            asset.storage && /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-slate-400 block", children: "Storage Volume" }),
-              /* @__PURE__ */ jsx("span", { className: "font-semibold text-slate-900 mt-0.5 block", children: asset.storage })
-            ] }),
-            asset.os && /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-slate-400 block", children: "Operating System" }),
-              /* @__PURE__ */ jsx("span", { className: "font-semibold text-slate-900 mt-0.5 block", children: asset.os })
-            ] }),
-            asset.ip_address && /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-slate-400 block", children: "IP Address" }),
-              /* @__PURE__ */ jsx("span", { className: "font-mono font-semibold text-indigo-600 mt-0.5 block", children: asset.ip_address })
-            ] }),
-            asset.mac_address && /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-slate-400 block", children: "MAC Address" }),
-              /* @__PURE__ */ jsx("span", { className: "font-mono font-semibold text-slate-800 mt-0.5 block", children: asset.mac_address })
-            ] }),
-            asset.hostname && /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-slate-400 block", children: "Network Hostname" }),
-              /* @__PURE__ */ jsx("span", { className: "font-mono font-semibold text-slate-800 mt-0.5 block", children: asset.hostname })
-            ] }),
-            asset.port_count && /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-slate-400 block", children: "Port Count" }),
-              /* @__PURE__ */ jsxs("span", { className: "font-mono font-semibold text-slate-800 mt-0.5 block", children: [
-                asset.port_count,
-                " Ports"
-              ] })
-            ] })
-          ] })
+          /* @__PURE__ */ jsxs("div", { className: "mb-4 flex items-center justify-between", children: [
+            /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400", children: "Technical Specifications" }),
+            (user?.role === "Super Admin" || user?.role === "IT Administrator" || user?.role === "IT Engineer") && /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                disabled: Boolean(technicalSpecificationError),
+                onClick: () => setShowSpecificationEditor(true),
+                className: "inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50",
+                children: [
+                  /* @__PURE__ */ jsx(Pencil, { className: "h-3.5 w-3.5" }),
+                  "Edit specifications"
+                ]
+              }
+            )
+          ] }),
+          technicalSpecificationError && /* @__PURE__ */ jsx("p", { role: "alert", className: "mb-3 text-xs text-rose-600", children: technicalSpecificationError }),
+          /* @__PURE__ */ jsx(TechnicalSpecificationValues, {
+            fields: technicalSpecificationFields,
+            values: technicalSpecificationValues
+          })
         ] }),
         /* @__PURE__ */ jsxs("div", { className: "bg-white p-5 rounded-xl border border-slate-200 shadow-xs", children: [
           /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400 mb-4", children: "Financial & Procurement Records" }),
@@ -579,6 +585,12 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
         ] })
       ] }, log.id)) })
     ] }),
+    showSpecificationEditor && /* @__PURE__ */ jsx(TechnicalSpecificationEditorModal, {
+      asset,
+      fields: technicalSpecificationFields,
+      onClose: () => setShowSpecificationEditor(false),
+      onSaved: loadData
+    }),
     showPrintModal && /* @__PURE__ */ jsx(PrintLabelModal, { asset, onClose: () => setShowPrintModal(false) }),
     showMaintenanceModal && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-xl shadow-2xl p-6 w-full max-w-md border border-slate-200", children: [
       /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-slate-900", children: "Create Maintenance Ticket" }),

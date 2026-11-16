@@ -108,10 +108,7 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
                 building = asset.Location == null ? null : asset.Location.Building,
                 room = asset.Location == null ? null : asset.Location.Room,
                 rack = asset.Location == null ? null : asset.Location.Rack,
-                processor = asset.AssetSpecification == null ? null : asset.AssetSpecification.Processor,
-                ram = asset.AssetSpecification == null ? null : asset.AssetSpecification.Ram,
-                storage = asset.AssetSpecification == null ? null : asset.AssetSpecification.Storage,
-                os = asset.AssetSpecification == null ? null : asset.AssetSpecification.Os
+                custom_specs_json = asset.AssetSpecification == null ? null : asset.AssetSpecification.CustomSpecsJson
             })
             .ToListAsync(cancellationToken);
         return Ok(new { assets });

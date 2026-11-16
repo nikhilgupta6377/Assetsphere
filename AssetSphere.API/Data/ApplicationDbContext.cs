@@ -32,6 +32,10 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<AssetSpecification> AssetSpecifications { get; set; }
 
+    public virtual DbSet<TechnicalSpecificationField> TechnicalSpecificationFields { get; set; }
+
+    public virtual DbSet<CategoryTechnicalSpecificationField> CategoryTechnicalSpecificationFields { get; set; }
+
     public virtual DbSet<AssetTransfer> AssetTransfers { get; set; }
 
     public virtual DbSet<AuditSession> AuditSessions { get; set; }
@@ -611,6 +615,97 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey<AssetSpecification>(d => d.AssetId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_asset_specs_asset");
+        });
+
+        modelBuilder.Entity<TechnicalSpecificationField>(entity =>
+        {
+            entity.ToTable("technical_specification_fields");
+
+            entity.HasIndex(field => field.FieldKey, "UQ_technical_specification_fields_key")
+                .IsUnique();
+
+            entity.Property(field => field.Id)
+                .HasMaxLength(50)
+                .HasColumnName("id");
+            entity.Property(field => field.FieldKey)
+                .HasMaxLength(100)
+                .HasColumnName("field_key");
+            entity.Property(field => field.Label)
+                .HasMaxLength(200)
+                .HasColumnName("label");
+            entity.Property(field => field.FieldType)
+                .HasMaxLength(20)
+                .HasColumnName("field_type");
+            entity.Property(field => field.OptionsJson)
+                .HasColumnName("options_json");
+            entity.Property(field => field.IsRequired)
+                .HasColumnName("is_required");
+            entity.Property(field => field.ValidationRulesJson)
+                .HasColumnName("validation_rules_json");
+            entity.Property(field => field.DisplayOrder)
+                .HasColumnName("display_order");
+            entity.Property(field => field.IsEnabled)
+                .HasColumnName("is_enabled");
+            entity.Property(field => field.IsDeleted)
+                .HasColumnName("is_deleted");
+            entity.Property(field => field.CreatedAt)
+                .HasColumnType("datetime2")
+                .HasColumnName("created_at");
+            entity.Property(field => field.UpdatedAt)
+                .HasColumnType("datetime2")
+                .HasColumnName("updated_at");
+        });
+
+        modelBuilder.Entity<CategoryTechnicalSpecificationField>(entity =>
+        {
+            entity.ToTable("category_technical_specification_fields");
+
+            entity.HasKey(field => new { field.CategoryId, field.FieldId })
+                .HasName("PK_category_technical_specification_fields");
+
+            entity.HasIndex(field => field.FieldId, "idx_category_technical_specification_fields_field");
+
+            entity.Property(field => field.CategoryId)
+                .HasMaxLength(50)
+                .HasColumnName("category_id");
+            entity.Property(field => field.FieldId)
+                .HasMaxLength(50)
+                .HasColumnName("field_id");
+            entity.Property(field => field.Label)
+                .HasMaxLength(200)
+                .HasColumnName("label");
+            entity.Property(field => field.FieldType)
+                .HasMaxLength(20)
+                .HasColumnName("field_type");
+            entity.Property(field => field.OptionsJson)
+                .HasColumnName("options_json");
+            entity.Property(field => field.IsRequired)
+                .HasColumnName("is_required");
+            entity.Property(field => field.ValidationRulesJson)
+                .HasColumnName("validation_rules_json");
+            entity.Property(field => field.DisplayOrder)
+                .HasColumnName("display_order");
+            entity.Property(field => field.IsEnabled)
+                .HasColumnName("is_enabled");
+            entity.Property(field => field.IsDeleted)
+                .HasColumnName("is_deleted");
+            entity.Property(field => field.CreatedAt)
+                .HasColumnType("datetime2")
+                .HasColumnName("created_at");
+            entity.Property(field => field.UpdatedAt)
+                .HasColumnType("datetime2")
+                .HasColumnName("updated_at");
+
+            entity.HasOne(field => field.Category)
+                .WithMany(category => category.TechnicalSpecificationFields)
+                .HasForeignKey(field => field.CategoryId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_category_technical_spec_fields_category");
+            entity.HasOne(field => field.Field)
+                .WithMany(field => field.Categories)
+                .HasForeignKey(field => field.FieldId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_category_technical_spec_fields_field");
         });
 
         modelBuilder.Entity<AssetTransfer>(entity =>

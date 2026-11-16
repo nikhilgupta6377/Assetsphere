@@ -25,5 +25,8 @@ public partial class AssetCategory
 
     public virtual ICollection<Asset> Assets { get; set; } = new List<Asset>();
 
+    public virtual ICollection<CategoryTechnicalSpecificationField> TechnicalSpecificationFields { get; set; } =
+        new List<CategoryTechnicalSpecificationField>();
+
     public virtual ICollection<PurchaseOrderItem> PurchaseOrderItems { get; set; } = new List<PurchaseOrderItem>();
 }

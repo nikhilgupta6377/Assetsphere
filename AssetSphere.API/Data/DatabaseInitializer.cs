@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using AssetSphere.API.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,8 +11,6 @@ public static class DatabaseInitializer
     public static async Task InitializeAsync(
         ApplicationDbContext db,
         bool seedDemoUsers,
-        string legacyDatabasePath,
-        ILogger logger,
         CancellationToken cancellationToken = default)
     {
         var hasExistingSchema = await db.Database.CanConnectAsync(cancellationToken) &&
@@ -19,7 +20,61 @@ public static class DatabaseInitializer
         if (!hasExistingSchema)
             await db.Database.MigrateAsync(cancellationToken);
 
-        await SqliteDataImporter.ImportIfNeededAsync(db, legacyDatabasePath, logger, cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF OBJECT_ID(N'dbo.technical_specification_fields', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.technical_specification_fields
+                (
+                    id nvarchar(50) NOT NULL CONSTRAINT PK_technical_specification_fields PRIMARY KEY,
+                    field_key nvarchar(100) NOT NULL,
+                    label nvarchar(200) NOT NULL,
+                    field_type nvarchar(20) NOT NULL,
+                    options_json nvarchar(max) NULL,
+                    is_required bit NOT NULL CONSTRAINT DF_technical_specification_fields_required DEFAULT (0),
+                    validation_rules_json nvarchar(max) NULL,
+                    display_order int NOT NULL CONSTRAINT DF_technical_specification_fields_order DEFAULT (0),
+                    is_enabled bit NOT NULL CONSTRAINT DF_technical_specification_fields_enabled DEFAULT (1),
+                    is_deleted bit NOT NULL CONSTRAINT DF_technical_specification_fields_deleted DEFAULT (0),
+                    created_at datetime2 NOT NULL CONSTRAINT DF_technical_specification_fields_created DEFAULT (SYSUTCDATETIME()),
+                    updated_at datetime2 NOT NULL CONSTRAINT DF_technical_specification_fields_updated DEFAULT (SYSUTCDATETIME()),
+                    CONSTRAINT UQ_technical_specification_fields_key UNIQUE (field_key)
+                );
+            END
+            """,
+            cancellationToken);
+
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF OBJECT_ID(N'dbo.category_technical_specification_fields', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.category_technical_specification_fields
+                (
+                    category_id nvarchar(50) NOT NULL,
+                    field_id nvarchar(50) NOT NULL,
+                    label nvarchar(200) NOT NULL,
+                    field_type nvarchar(20) NOT NULL,
+                    options_json nvarchar(max) NULL,
+                    is_required bit NOT NULL CONSTRAINT DF_category_technical_spec_fields_required DEFAULT (0),
+                    validation_rules_json nvarchar(max) NULL,
+                    display_order int NOT NULL CONSTRAINT DF_category_technical_spec_fields_order DEFAULT (0),
+                    is_enabled bit NOT NULL CONSTRAINT DF_category_technical_spec_fields_enabled DEFAULT (1),
+                    is_deleted bit NOT NULL CONSTRAINT DF_category_technical_spec_fields_deleted DEFAULT (0),
+                    created_at datetime2 NOT NULL CONSTRAINT DF_category_technical_spec_fields_created DEFAULT (SYSUTCDATETIME()),
+                    updated_at datetime2 NOT NULL CONSTRAINT DF_category_technical_spec_fields_updated DEFAULT (SYSUTCDATETIME()),
+                    CONSTRAINT PK_category_technical_specification_fields PRIMARY KEY (category_id, field_id),
+                    CONSTRAINT FK_category_technical_spec_fields_category FOREIGN KEY (category_id)
+                        REFERENCES dbo.asset_categories (id),
+                    CONSTRAINT FK_category_technical_spec_fields_field FOREIGN KEY (field_id)
+                        REFERENCES dbo.technical_specification_fields (id)
+                );
+                CREATE INDEX idx_category_technical_specification_fields_field
+                    ON dbo.category_technical_specification_fields (field_id);
+            END
+            """,
+            cancellationToken);
+
+        await MigrateLegacySpecificationValuesAsync(db, cancellationToken);
 
         if (!await db.Plants.AnyAsync(plant => plant.Id == "plant-chennai", cancellationToken))
         {
@@ -201,8 +256,7 @@ public static class DatabaseInitializer
                     CategoryId = "cat-laptop",
                     Brand = "Lenovo",
                     ModelName = "ThinkPad T14 Gen 4",
-                    Manufacturer = "Lenovo Inc.",
-                    DefaultSpecsJson = """{"processor":"Intel Core i7","ram":"16GB","storage":"512GB SSD","os":"Windows 11 Pro"}"""
+                    Manufacturer = "Lenovo Inc."
                 },
                 new AssetModel
                 {
@@ -210,8 +264,7 @@ public static class DatabaseInitializer
                     CategoryId = "cat-desktop",
                     Brand = "Dell",
                     ModelName = "OptiPlex 7010",
-                    Manufacturer = "Dell Inc.",
-                    DefaultSpecsJson = """{"processor":"Intel Core i5","ram":"16GB","storage":"512GB SSD","os":"Windows 11 Pro"}"""
+                    Manufacturer = "Dell Inc."
                 });
         }
 
@@ -224,5 +277,147 @@ public static class DatabaseInitializer
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await MigrateLegacyCategorySpecificationFieldsAsync(db, cancellationToken);
+    }
+
+    private static async Task MigrateLegacyCategorySpecificationFieldsAsync(
+        ApplicationDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var executionStrategy = db.Database.CreateExecutionStrategy();
+        await executionStrategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable, cancellationToken);
+            if (await db.CategoryTechnicalSpecificationFields.AnyAsync(cancellationToken))
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return;
+            }
+
+            var categories = await db.AssetCategories
+                .AsNoTracking()
+                .Select(category => category.Id)
+                .ToListAsync(cancellationToken);
+            var fields = await db.TechnicalSpecificationFields
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+            var now = DateTime.UtcNow;
+            db.CategoryTechnicalSpecificationFields.AddRange(
+                from categoryId in categories
+                from field in fields
+                select new CategoryTechnicalSpecificationField
+                {
+                    CategoryId = categoryId,
+                    FieldId = field.Id,
+                    Label = field.Label,
+                    FieldType = field.FieldType,
+                    OptionsJson = field.OptionsJson,
+                    IsRequired = field.IsRequired,
+                    ValidationRulesJson = field.ValidationRulesJson,
+                    DisplayOrder = field.DisplayOrder,
+                    IsEnabled = field.IsEnabled,
+                    IsDeleted = field.IsDeleted,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+    }
+
+    private static async Task MigrateLegacySpecificationValuesAsync(
+        ApplicationDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var executionStrategy = db.Database.CreateExecutionStrategy();
+        await executionStrategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable, cancellationToken);
+            if (await db.TechnicalSpecificationFields.AnyAsync(cancellationToken))
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return;
+            }
+
+            var metadataProperties = typeof(AssetSpecification)
+                .GetProperties(BindingFlags.Instance | BindingFlags.Public)
+                .Where(property =>
+                    property.Name != nameof(AssetSpecification.Id) &&
+                    property.Name != nameof(AssetSpecification.AssetId) &&
+                    property.Name != nameof(AssetSpecification.CustomSpecsJson) &&
+                    (property.PropertyType == typeof(string) ||
+                        Nullable.GetUnderlyingType(property.PropertyType) is not null))
+                .OrderBy(property => property.Name, StringComparer.Ordinal)
+                .ToArray();
+            var existingSpecifications = await db.AssetSpecifications.ToListAsync(cancellationToken);
+            var now = DateTime.UtcNow;
+            var migratedFields = new List<(TechnicalSpecificationField Field, PropertyInfo Property)>();
+            foreach (var property in metadataProperties)
+            {
+                var values = existingSpecifications
+                    .Select(specification => property.GetValue(specification))
+                    .Where(value => value is not null && (value is not string text || !string.IsNullOrWhiteSpace(text)))
+                    .ToArray();
+                if (values.Length == 0)
+                    continue;
+
+                var propertyType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+                var fieldType = propertyType == typeof(string) ? "Text" : "Number";
+                var label = Regex.Replace(property.Name, "([a-z0-9])([A-Z])", "$1 $2");
+                var field = new TechnicalSpecificationField
+                {
+                    Id = $"tsf-legacy-{Guid.NewGuid():N}",
+                    FieldKey = $"legacy_{JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name)}",
+                    Label = label,
+                    FieldType = fieldType,
+                    DisplayOrder = migratedFields.Count,
+                    IsEnabled = true,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                migratedFields.Add((field, property));
+            }
+
+            if (migratedFields.Count > 0)
+            {
+                foreach (var specification in existingSpecifications)
+                {
+                    var values = ParseExistingValues(specification.CustomSpecsJson);
+                    var changed = false;
+                    foreach (var (field, property) in migratedFields)
+                    {
+                        var value = property.GetValue(specification);
+                        if (value is null || value is string text && string.IsNullOrWhiteSpace(text))
+                            continue;
+                        changed |= values.TryAdd(field.FieldKey, JsonSerializer.SerializeToElement(value));
+                    }
+
+                    if (changed)
+                        specification.CustomSpecsJson = JsonSerializer.Serialize(values);
+                }
+
+                db.TechnicalSpecificationFields.AddRange(migratedFields.Select(item => item.Field));
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        });
+    }
+
+    private static Dictionary<string, JsonElement> ParseExistingValues(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("An asset's existing technical specifications are not a JSON object.");
+
+        return document.RootElement.EnumerateObject()
+            .ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
     }
 }

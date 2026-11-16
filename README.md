@@ -6,9 +6,19 @@ The demonstration environment is configured for **Dixon Technologies' Chennai Pl
 
 ## Backend migration status
 
-The ASP.NET Core 8 API in `AssetSphere.API` is the backend started by the project scripts. It uses Entity Framework Core with SQL Server and serves the API consumed by the React frontend. On startup, it applies the included initial migration to a new database; when the existing `AssetSphere_Chennai` database already has its `plants` table, it preserves that schema. Development startup imports the legacy SQLite records from `data/assetsphere.db` into an empty SQL Server database before seeding missing Chennai catalog/demo records. The import is transactional and recorded in `assetsphere_data_imports`, so it runs only once. If SQL Server already contains application rows, import is skipped with a warning to avoid overwriting/duplicating data; point the connection string at an empty destination database to import.
+The ASP.NET Core 8 API in `AssetSphere.API` is the backend started by the project scripts. It uses Entity Framework Core with Microsoft SQL Server and serves the API consumed by the React frontend. On startup, it applies the included initial migration to a new database; when the existing `AssetSphere_Chennai` database already has its `plants` table, it preserves that schema and seeds any missing Chennai catalog/demo records. The application uses SQL Server as its only database.
 
-The Development configuration connects to the local SQL Server database using Windows Authentication. To use a different instance or authentication method, set `ConnectionStrings:DefaultConnection` with .NET user-secrets or the `ConnectionStrings__DefaultConnection` environment variable. Configure a JWT signing secret of at least 32 bytes with .NET user-secrets (`dotnet user-secrets set "Jwt:Key" "<local-secret>"`). Set `LegacySqlite:ImportOnStartup` to `false` to disable importing, or set `LegacySqlite:Path` to use a different SQLite file. `npm run dev` starts both the .NET API and Vite; Vite proxies `/api` requests to `http://localhost:5000`.
+The Development configuration connects to the local SQL Server database using Windows Authentication. To use a different instance or authentication method, set `ConnectionStrings:DefaultConnection` with .NET user-secrets or the `ConnectionStrings__DefaultConnection` environment variable. Configure a JWT signing secret of at least 32 bytes with .NET user-secrets (`dotnet user-secrets set "Jwt:Key" "<local-secret>"`). `npm run dev` starts both the .NET API and Vite; Vite proxies `/api` requests to `http://localhost:5000`.
+
+## Dynamic technical specifications
+
+Super Admins and IT Administrators can add, edit, order, enable, disable, and remove technical specification fields from **Settings → Technical Specification Fields**. Supported field types are Text, Number, Dropdown, Date, and Checkbox. Definitions, options, validation rules, and status are stored in SQL Server; field values are stored per asset in `asset_specifications.custom_specs_json`.
+
+Removing a field archives its definition instead of deleting it. Disabling or removing a field hides it from new/edit forms while previously saved asset values remain available on asset details. Enabled required fields and their configured validation rules are enforced by the API on asset creation and specification updates.
+
+On first startup with an empty field configuration, values in the legacy asset specification columns are copied into dynamic field definitions and each asset's JSON values. Existing columns and their data are left intact; administrators can manage the migrated fields in Settings.
+
+The API exposes authenticated field reads at `/api/technical-specifications` and administrator-only create, update, enable/disable, and soft-delete operations at the same route.
 
 ---
 

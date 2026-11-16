@@ -238,7 +238,7 @@ const QRScanner = ({ onNavigate }) => {
       /* @__PURE__ */ jsxs("div", { className: "lg:col-span-5 space-y-4", children: [
         lookupLoading && /* @__PURE__ */ jsxs("div", { className: "bg-white p-8 rounded-xl border border-slate-200 shadow-xs text-center space-y-2", children: [
           /* @__PURE__ */ jsx("div", { className: "w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto" }),
-          /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500", children: "Querying SQLite asset registry..." })
+          /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500", children: "Searching SQL Server asset registry..." })
         ] }),
         lookupError && /* @__PURE__ */ jsxs("div", { className: "bg-white p-6 rounded-xl border border-rose-200 shadow-xs text-center space-y-2", children: [
           /* @__PURE__ */ jsx(AlertCircle, { className: "w-8 h-8 text-rose-500 mx-auto" }),

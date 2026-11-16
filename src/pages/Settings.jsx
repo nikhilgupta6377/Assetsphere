@@ -2,6 +2,7 @@ import { jsx, jsxs } from "react/jsx-runtime";
 import { useState, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
+import TechnicalSpecificationAdmin from "../components/TechnicalSpecificationAdmin.jsx";
 const Settings = () => {
   const { user, switchRole } = useAuth();
   const [plants, setPlants] = useState([]);
@@ -28,10 +29,11 @@ const Settings = () => {
         ] }),
         /* @__PURE__ */ jsxs("div", { children: [
           /* @__PURE__ */ jsx("span", { className: "text-slate-400 block", children: "Database Storage" }),
-          /* @__PURE__ */ jsx("span", { className: "font-mono font-semibold text-emerald-700 mt-0.5 block", children: "SQLite 3 (Persistent WAL Engine)" })
+          /* @__PURE__ */ jsx("span", { className: "font-mono font-semibold text-emerald-700 mt-0.5 block", children: "Microsoft SQL Server" })
         ] })
       ] })
     ] }),
+    (user?.role === "Super Admin" || user?.role === "IT Administrator") && /* @__PURE__ */ jsx(TechnicalSpecificationAdmin, {}),
     /* @__PURE__ */ jsxs("div", { className: "bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4", children: [
       /* @__PURE__ */ jsx("div", { className: "flex items-center justify-between", children: /* @__PURE__ */ jsxs("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400", children: [
         "Configured Manufacturing Plants (",

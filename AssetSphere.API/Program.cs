@@ -23,6 +23,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
 builder.Services.AddScoped<IAssetSphereService, AssetSphereService>();
 builder.Services.AddScoped<IActivityService, ActivityService>();
+builder.Services.AddScoped<ITechnicalSpecificationService, TechnicalSpecificationService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 
 builder.Services
@@ -78,17 +79,10 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    var legacyDatabasePath = builder.Configuration["LegacySqlite:Path"];
-    legacyDatabasePath = string.IsNullOrWhiteSpace(legacyDatabasePath)
-        ? Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "data", "assetsphere.db"))
-        : Path.GetFullPath(legacyDatabasePath, app.Environment.ContentRootPath);
-    var importLegacyData = builder.Configuration.GetValue<bool?>("LegacySqlite:ImportOnStartup")
-        ?? app.Environment.IsDevelopment();
     await DatabaseInitializer.InitializeAsync(
         db,
         app.Environment.IsDevelopment(),
-        importLegacyData ? legacyDatabasePath : string.Empty,
-        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseInitializer"));
+        app.Lifetime.ApplicationStopping);
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();

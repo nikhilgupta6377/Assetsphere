@@ -4,7 +4,7 @@ This historical mapping records the former Express API surface and compares it w
 
 ## Implementation status
 
-The ASP.NET Core 8 project contains the route families mapped below, including software licenses. The root npm scripts start the .NET API and Vite frontend, and Vite proxies `/api` to the API. The pre-created `AssetSphere_Chennai` SQL Server database is the target; the application must not create or migrate its schema, and this migration does not copy data from SQLite. The API build and a SQL-backed plants request have been verified; that does not validate every workflow against populated data.
+The ASP.NET Core 8 project contains the route families mapped below, including software licenses. The root npm scripts start the .NET API and Vite frontend, and Vite proxies `/api` to the API. The application uses the pre-created `AssetSphere_Chennai` SQL Server database as its only data store. The API build and a SQL-backed plants request have been verified; that does not validate every workflow against populated data.
 
 | Existing Node module / API prefix | ASP.NET Core destination | Migrated API surface |
 |---|---|---|
@@ -28,10 +28,10 @@ The ASP.NET Core 8 project contains the route families mapped below, including s
 
 | Existing implementation | ASP.NET Core implementation |
 |---|---|
-| SQLite schema and `db.prepare` calls | Existing SQL Server tables mapped by `ApplicationDbContext`, explicit EF configurations, repositories, and services. |
+| Database schema and queries | Existing SQL Server tables mapped by `ApplicationDbContext`, explicit EF configurations, repositories, and services. |
 | Express middleware and route-level roles | ASP.NET Core middleware, JWT bearer authentication, authorization policies/role checks, and Chennai scope enforcement. |
 | `logActivity` / `createNotification` | Shared activity and notification services using the existing SQL tables and transaction scope. |
-| SQLite transactions | EF Core database transactions and concurrency-safe business operations. |
+| Database transactions | EF Core database transactions and concurrency-safe business operations. |
 | Express JSON/API responses | DTOs and snake_case JSON serialization to retain existing frontend property names and response shapes. |
 | Vite frontend same-origin `/api` calls | Configurable API base URL plus CORS restricted to the local Vite origin. |
 
