@@ -577,7 +577,7 @@ const Requests = ({ onNavigate }) => {
               type: "text",
               value: formSpecs,
               onChange: (e) => setFormSpecs(e.target.value),
-              placeholder: "e.g. 32GB RAM, Intel Core i7, 1TB SSD",
+              placeholder: "Describe any technical requirements for this asset",
               className: "w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg text-slate-900"
             }
           )

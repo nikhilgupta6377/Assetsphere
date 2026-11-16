@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using AssetSphere.API.Data;
 using AssetSphere.API.Data.Entities;
 using AssetSphere.API.Services;
@@ -13,7 +14,10 @@ namespace AssetSphere.API.Controllers;
 [ApiController]
 [Route("api/assets")]
 [Authorize]
-public sealed class AssetsController(ApplicationDbContext db, IActivityService activity) : ControllerBase
+public sealed class AssetsController(
+    ApplicationDbContext db,
+    IActivityService activity,
+    ITechnicalSpecificationService technicalSpecifications) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetAssets(
@@ -254,20 +258,28 @@ public sealed class AssetsController(ApplicationDbContext db, IActivityService a
                 asset.WarrantyExpiry,
                 assigned_to = db.Employees.Where(employee => employee.Id == asset.AssignedToEmployeeId).Select(employee => employee.FullName).FirstOrDefault(),
                 emp_code = db.Employees.Where(employee => employee.Id == asset.AssignedToEmployeeId).Select(employee => employee.EmployeeId).FirstOrDefault(),
-                processor = asset.AssetSpecification == null ? null : asset.AssetSpecification.Processor,
-                ram = asset.AssetSpecification == null ? null : asset.AssetSpecification.Ram,
-                storage = asset.AssetSpecification == null ? null : asset.AssetSpecification.Storage,
-                ip_address = asset.AssetSpecification == null ? null : asset.AssetSpecification.IpAddress
+                custom_specs_json = asset.AssetSpecification == null ? null : asset.AssetSpecification.CustomSpecsJson
             }).ToListAsync(cancellationToken);
 
+        var fieldDefinitions = await technicalSpecifications.GetFieldsAsync(cancellationToken);
+        var valuesByAsset = rows.ToDictionary(
+            row => row.AssetNumber,
+            row => ParseSpecificationValues(row.custom_specs_json));
+        var specificationKeys = fieldDefinitions
+            .OrderBy(field => field.DisplayOrder)
+            .Select(field => field.FieldKey)
+            .Concat(valuesByAsset.Values.SelectMany(values => values.Keys).Order(StringComparer.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("Asset Register");
         var headers = new[]
         {
             "Asset Number", "Asset Name", "Category", "Brand", "Model", "Serial Number", "Plant",
             "Building", "Room / Rack", "Status", "Condition", "Purchase Date", "Cost (INR)",
-            "Vendor", "Warranty Expiry", "Assigned To", "Employee ID", "Processor", "RAM", "Storage", "IP Address"
-        };
+            "Vendor", "Warranty Expiry", "Assigned To", "Employee ID"
+        }.Concat(specificationKeys.Select(key =>
+            fieldDefinitions.FirstOrDefault(field => field.FieldKey == key)?.Label ?? key)).ToArray();
         for (var index = 0; index < headers.Length; index++)
         {
             sheet.Cell(1, index + 1).Value = headers[index];
@@ -282,8 +294,9 @@ public sealed class AssetsController(ApplicationDbContext db, IActivityService a
                 asset.plant, asset.building, $"{asset.room ?? ""} {(asset.rack is null ? "" : $"({asset.rack})")}".Trim(),
                 asset.Status, asset.Condition, asset.PurchaseDate?.ToString("yyyy-MM-dd"),
                 asset.PurchaseCost, asset.vendor, asset.WarrantyExpiry?.ToString("yyyy-MM-dd"),
-                asset.assigned_to, asset.emp_code, asset.processor, asset.ram, asset.storage, asset.ip_address
-            };
+                asset.assigned_to, asset.emp_code
+            }.Concat(specificationKeys.Select(key =>
+                valuesByAsset[asset.AssetNumber].TryGetValue(key, out var value) ? FormatSpecificationValue(value) : "")).ToArray();
             for (var column = 0; column < cells.Length; column++)
                 sheet.Cell(index + 2, column + 1).Value = XLCellValue.FromObject(cells[column]);
         }
@@ -301,9 +314,9 @@ public sealed class AssetsController(ApplicationDbContext db, IActivityService a
                     row.plant, row.building ?? "", $"{row.room ?? ""} {(row.rack is null ? "" : $"({row.rack})")}".Trim(),
                     row.Status, row.Condition, row.PurchaseDate?.ToString("yyyy-MM-dd") ?? "",
                     row.PurchaseCost?.ToString(CultureInfo.InvariantCulture) ?? "", row.vendor ?? "",
-                    row.WarrantyExpiry?.ToString("yyyy-MM-dd") ?? "", row.assigned_to ?? "", row.emp_code ?? "",
-                    row.processor ?? "", row.ram ?? "", row.storage ?? "", row.ip_address ?? ""
-                };
+                    row.WarrantyExpiry?.ToString("yyyy-MM-dd") ?? "", row.assigned_to ?? "", row.emp_code ?? ""
+                }.Concat(specificationKeys.Select(key =>
+                    valuesByAsset[row.AssetNumber].TryGetValue(key, out var value) ? FormatSpecificationValue(value) : "")).ToArray();
                 csv.AppendLine(string.Join(",", values.Select(EscapeCsv)));
             }
             return File(System.Text.Encoding.UTF8.GetBytes(csv.ToString()), "text/csv", "AssetSphere-Asset-Register.csv");
@@ -356,6 +369,10 @@ public sealed class AssetsController(ApplicationDbContext db, IActivityService a
         if (!string.IsNullOrWhiteSpace(body.SerialNumber) &&
             await db.Assets.AnyAsync(item => item.SerialNumber == body.SerialNumber.Trim() && !item.IsDeleted, cancellationToken))
             return BadRequest(new { error = $"An asset with Serial Number '{body.SerialNumber}' already exists." });
+        var specifications = await technicalSpecifications.ValidateAndMergeValuesAsync(
+            body.CategoryId, body.CustomSpecsJson ?? "{}", null, cancellationToken);
+        if (specifications.Error is not null)
+            return BadRequest(new { error = specifications.Error });
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var category = await db.AssetCategories.FirstAsync(item => item.Id == body.CategoryId, cancellationToken);
@@ -399,15 +416,7 @@ public sealed class AssetsController(ApplicationDbContext db, IActivityService a
         {
             Id = $"spec-{assetId}",
             AssetId = assetId,
-            Processor = body.Processor,
-            Ram = body.Ram,
-            Storage = body.Storage,
-            Os = body.Os,
-            IpAddress = body.IpAddress,
-            MacAddress = body.MacAddress,
-            Hostname = body.Hostname,
-            PortCount = body.PortCount,
-            CustomSpecsJson = body.CustomSpecsJson
+            CustomSpecsJson = specifications.Json
         });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -461,20 +470,20 @@ public sealed class AssetsController(ApplicationDbContext db, IActivityService a
         asset.Description = body.Description ?? asset.Description;
         asset.ImageUrl = body.ImageUrl ?? asset.ImageUrl;
         asset.UpdatedAt = DateTime.UtcNow;
-        var spec = await db.AssetSpecifications.FirstOrDefaultAsync(item => item.AssetId == id, cancellationToken);
-        if (spec is null)
+        if (body.CustomSpecsJson is not null)
         {
-            spec = new AssetSpecification { Id = $"spec-{id}", AssetId = id };
-            db.AssetSpecifications.Add(spec);
+            var spec = await db.AssetSpecifications.FirstOrDefaultAsync(item => item.AssetId == id, cancellationToken);
+            var specifications = await technicalSpecifications.ValidateAndMergeValuesAsync(
+                asset.CategoryId, body.CustomSpecsJson, spec?.CustomSpecsJson, cancellationToken);
+            if (specifications.Error is not null)
+                return BadRequest(new { error = specifications.Error });
+            if (spec is null)
+            {
+                spec = new AssetSpecification { Id = $"spec-{id}", AssetId = id };
+                db.AssetSpecifications.Add(spec);
+            }
+            spec.CustomSpecsJson = specifications.Json;
         }
-        spec.Processor = body.Processor;
-        spec.Ram = body.Ram;
-        spec.Storage = body.Storage;
-        spec.Os = body.Os;
-        spec.IpAddress = body.IpAddress;
-        spec.MacAddress = body.MacAddress;
-        spec.Hostname = body.Hostname;
-        spec.PortCount = body.PortCount;
         await db.SaveChangesAsync(cancellationToken);
         var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
             ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
@@ -650,14 +659,6 @@ public sealed class AssetsController(ApplicationDbContext db, IActivityService a
             VendorName = asset.Vendor == null ? null : asset.Vendor.Name,
             VendorEmail = asset.Vendor == null ? null : asset.Vendor.Email,
             VendorPhone = asset.Vendor == null ? null : asset.Vendor.Phone,
-            Processor = asset.AssetSpecification == null ? null : asset.AssetSpecification.Processor,
-            Ram = asset.AssetSpecification == null ? null : asset.AssetSpecification.Ram,
-            Storage = asset.AssetSpecification == null ? null : asset.AssetSpecification.Storage,
-            Os = asset.AssetSpecification == null ? null : asset.AssetSpecification.Os,
-            IpAddress = asset.AssetSpecification == null ? null : asset.AssetSpecification.IpAddress,
-            MacAddress = asset.AssetSpecification == null ? null : asset.AssetSpecification.MacAddress,
-            Hostname = asset.AssetSpecification == null ? null : asset.AssetSpecification.Hostname,
-            PortCount = asset.AssetSpecification == null ? null : asset.AssetSpecification.PortCount,
             CustomSpecsJson = asset.AssetSpecification == null ? null : asset.AssetSpecification.CustomSpecsJson
         });
 
@@ -710,14 +711,6 @@ public sealed class AssetsController(ApplicationDbContext db, IActivityService a
         public string? VendorName { get; init; }
         public string? VendorEmail { get; init; }
         public string? VendorPhone { get; init; }
-        public string? Processor { get; init; }
-        public string? Ram { get; init; }
-        public string? Storage { get; init; }
-        public string? Os { get; init; }
-        public string? IpAddress { get; init; }
-        public string? MacAddress { get; init; }
-        public string? Hostname { get; init; }
-        public int? PortCount { get; init; }
         public string? CustomSpecsJson { get; init; }
     }
 
@@ -727,19 +720,33 @@ public sealed class AssetsController(ApplicationDbContext db, IActivityService a
         DateOnly? PurchaseDate, decimal? PurchaseCost, string? VendorId, string? PoNumber,
         string? InvoiceNumber, DateOnly? WarrantyStart, DateOnly? WarrantyExpiry,
         string? AmcDetails, string? SerialNumber, string? Barcode, string? Description,
-        string? ImageUrl, string? Processor, string? Ram, string? Storage, string? Os,
-        string? IpAddress, string? MacAddress, string? Hostname, int? PortCount, string? CustomSpecsJson);
+        string? ImageUrl, string? CustomSpecsJson);
 
     public sealed record UpdateAssetBody(
         string? Name, string? PlantId, string? DepartmentId, string? LocationId, string? Condition,
         DateOnly? PurchaseDate, decimal? PurchaseCost, string? VendorId, string? PoNumber,
         string? InvoiceNumber, DateOnly? WarrantyStart, DateOnly? WarrantyExpiry,
         string? AmcDetails, string? SerialNumber, string? Barcode, string? Description,
-        string? ImageUrl, string? Processor, string? Ram, string? Storage, string? Os,
-        string? IpAddress, string? MacAddress, string? Hostname, int? PortCount);
+        string? ImageUrl, string? CustomSpecsJson);
 
     public sealed record RetireAssetBody(
         string? RetirementReason, DateOnly? RetirementDate, string? AssetCondition,
         bool DataWipingConfirmed, string? DisposalMethod, decimal? ScrapValue,
         string? DisposalVendor, string? Remarks);
+
+    private static Dictionary<string, JsonElement> ParseSpecificationValues(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        return JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)
+            ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+    }
+
+    private static string FormatSpecificationValue(JsonElement value) =>
+        value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString() ?? "",
+            JsonValueKind.Null => "",
+            _ => value.ToString()
+        };
 }

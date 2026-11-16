@@ -18,6 +18,7 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { StatusBadge, ConditionBadge } from "../components/StatusBadge.jsx";
 import { PrintLabelModal } from "../components/PrintLabelModal.jsx";
+import { TechnicalSpecificationCategoryFields } from "../components/TechnicalSpecificationCategoryFields.jsx";
 const Inventory = ({ onNavigate }) => {
   const { user, selectedPlant } = useAuth();
   const [assets, setAssets] = useState([]);
@@ -37,6 +38,7 @@ const Inventory = ({ onNavigate }) => {
   const [categories, setCategories] = useState([]);
   const [locations, setLocations] = useState([]);
   const [vendors, setVendors] = useState([]);
+  const [technicalSpecificationValues, setTechnicalSpecificationValues] = useState({});
   const [printAsset, setPrintAsset] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
@@ -57,16 +59,7 @@ const Inventory = ({ onNavigate }) => {
     po_number: "",
     warranty_start: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
     warranty_expiry: "",
-    description: "",
-    // Dynamic specifications
-    processor: "",
-    ram: "",
-    storage: "",
-    os: "",
-    ip_address: "",
-    mac_address: "",
-    hostname: "",
-    port_count: ""
+    description: ""
   });
   const loadMetadata = async () => {
     try {
@@ -134,8 +127,12 @@ const Inventory = ({ onNavigate }) => {
     setCreateLoading(true);
     setCreateError(null);
     try {
-      const res = await api.createAsset(formData);
+      const res = await api.createAsset({
+        ...formData,
+        custom_specs_json: JSON.stringify(technicalSpecificationValues)
+      });
       setShowCreateModal(false);
+      setTechnicalSpecificationValues({});
       setFormData({
         name: "",
         category_id: categories[0]?.id || "",
@@ -152,15 +149,7 @@ const Inventory = ({ onNavigate }) => {
         po_number: "",
         warranty_start: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
         warranty_expiry: "",
-        description: "",
-        processor: "",
-        ram: "",
-        storage: "",
-        os: "",
-        ip_address: "",
-        mac_address: "",
-        hostname: "",
-        port_count: ""
+        description: ""
       });
       loadAssets();
       if (res.asset) {
@@ -181,9 +170,6 @@ const Inventory = ({ onNavigate }) => {
     });
     window.open(`/api/assets/export?${params.toString()}`, "_blank");
   };
-  const selectedCategoryObj = categories.find((c) => c.id === formData.category_id);
-  const isNetworkEquipment = selectedCategoryObj?.type === "Network";
-  const isComputing = selectedCategoryObj?.name === "Laptop" || selectedCategoryObj?.name === "Desktop" || selectedCategoryObj?.name === "Workstation" || selectedCategoryObj?.name === "Server";
   return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
       /* @__PURE__ */ jsxs("div", { children: [
@@ -216,7 +202,11 @@ const Inventory = ({ onNavigate }) => {
         (user?.role === "Super Admin" || user?.role === "IT Administrator" || user?.role === "IT Engineer" || user?.role === "Store Manager") && /* @__PURE__ */ jsxs(
           "button",
           {
-            onClick: () => setShowCreateModal(true),
+            onClick: () => {
+              setTechnicalSpecificationValues({});
+              setCreateError(null);
+              setShowCreateModal(true);
+            },
             className: "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs transition-colors cursor-pointer",
             children: [
               /* @__PURE__ */ jsx(Plus, { className: "w-3.5 h-3.5" }),
@@ -520,7 +510,10 @@ const Inventory = ({ onNavigate }) => {
               {
                 required: true,
                 value: formData.category_id,
-                onChange: (e) => setFormData({ ...formData, category_id: e.target.value }),
+                onChange: (e) => {
+                  setFormData({ ...formData, category_id: e.target.value });
+                  setTechnicalSpecificationValues({});
+                },
                 className: "w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900",
                 children: categories.map((c) => /* @__PURE__ */ jsxs("option", { value: c.id, children: [
                   c.name,
@@ -687,121 +680,15 @@ const Inventory = ({ onNavigate }) => {
             )
           ] })
         ] }),
-        /* @__PURE__ */ jsxs("div", { className: "pt-4 border-t border-slate-200", children: [
-          /* @__PURE__ */ jsxs("h4", { className: "text-xs font-bold uppercase tracking-wider text-slate-700 mb-3", children: [
-            "Technical Specifications (",
-            selectedCategoryObj?.name || "Device",
-            ")"
-          ] }),
-          isComputing && /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 gap-3", children: [
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-600 mb-0.5", children: "Processor (CPU)" }),
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  type: "text",
-                  value: formData.processor,
-                  onChange: (e) => setFormData({ ...formData, processor: e.target.value }),
-                  placeholder: "e.g. Intel Core i7-1365U / M3 Pro",
-                  className: "w-full px-2.5 py-1 text-xs border border-slate-300 rounded text-slate-900"
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-600 mb-0.5", children: "System Memory (RAM)" }),
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  type: "text",
-                  value: formData.ram,
-                  onChange: (e) => setFormData({ ...formData, ram: e.target.value }),
-                  placeholder: "e.g. 32GB DDR5",
-                  className: "w-full px-2.5 py-1 text-xs border border-slate-300 rounded text-slate-900"
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-600 mb-0.5", children: "Primary Storage" }),
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  type: "text",
-                  value: formData.storage,
-                  onChange: (e) => setFormData({ ...formData, storage: e.target.value }),
-                  placeholder: "e.g. 1TB NVMe SSD",
-                  className: "w-full px-2.5 py-1 text-xs border border-slate-300 rounded text-slate-900"
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-600 mb-0.5", children: "Operating System" }),
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  type: "text",
-                  value: formData.os,
-                  onChange: (e) => setFormData({ ...formData, os: e.target.value }),
-                  placeholder: "e.g. Windows 11 Pro 64-bit",
-                  className: "w-full px-2.5 py-1 text-xs border border-slate-300 rounded text-slate-900"
-                }
-              )
-            ] })
-          ] }),
-          isNetworkEquipment && /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 gap-3", children: [
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-600 mb-0.5", children: "Port Count" }),
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  type: "number",
-                  value: formData.port_count,
-                  onChange: (e) => setFormData({ ...formData, port_count: e.target.value }),
-                  placeholder: "e.g. 24 or 48",
-                  className: "w-full px-2.5 py-1 text-xs border border-slate-300 rounded text-slate-900 font-mono"
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-600 mb-0.5", children: "IP Address" }),
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  type: "text",
-                  value: formData.ip_address,
-                  onChange: (e) => setFormData({ ...formData, ip_address: e.target.value }),
-                  placeholder: "e.g. 10.10.1.254",
-                  className: "w-full px-2.5 py-1 text-xs border border-slate-300 rounded text-slate-900 font-mono"
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-600 mb-0.5", children: "MAC Address" }),
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  type: "text",
-                  value: formData.mac_address,
-                  onChange: (e) => setFormData({ ...formData, mac_address: e.target.value }),
-                  placeholder: "e.g. 00:1A:2B:3C:4D:5E",
-                  className: "w-full px-2.5 py-1 text-xs border border-slate-300 rounded text-slate-900 font-mono"
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-600 mb-0.5", children: "Hostname" }),
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  type: "text",
-                  value: formData.hostname,
-                  onChange: (e) => setFormData({ ...formData, hostname: e.target.value }),
-                  placeholder: "e.g. DXN-SW-CORE-01",
-                  className: "w-full px-2.5 py-1 text-xs border border-slate-300 rounded text-slate-900 font-mono"
-                }
-              )
-            ] })
-          ] })
-        ] }),
+        /* @__PURE__ */ jsx("div", { className: "pt-4 border-t border-slate-200 space-y-3", children:
+          /* @__PURE__ */ jsx(TechnicalSpecificationCategoryFields, {
+            categoryId: formData.category_id,
+            categoryName: categories.find((category) => category.id === formData.category_id)?.name,
+            values: technicalSpecificationValues,
+            onChange: (key, value) => setTechnicalSpecificationValues((current) => ({ ...current, [key]: value })),
+            canManageFields: user?.role === "Super Admin" || user?.role === "IT Administrator"
+          })
+        }),
         /* @__PURE__ */ jsxs("div", { className: "pt-4 border-t border-slate-200 flex items-center justify-end gap-3", children: [
           /* @__PURE__ */ jsx(
             "button",

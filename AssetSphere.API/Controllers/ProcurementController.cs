@@ -197,15 +197,6 @@ public sealed class ProcurementController(ApplicationDbContext db, IActivityServ
                     IsDeleted = false
                 };
                 db.Assets.Add(asset);
-                db.AssetSpecifications.Add(new AssetSpecification
-                {
-                    Id = $"spec-{assetId}",
-                    AssetId = assetId,
-                    Processor = "Intel Core i5 / OEM Standard",
-                    Ram = "16GB",
-                    Storage = "512GB SSD",
-                    Os = "Windows 11 Pro"
-                });
                 created.Add(assetNumber);
             }
             poItem.ReceivedQuantity += quantity;

@@ -1,5 +1,7 @@
 @AssetSphere.API_HostAddress = http://localhost:5000
 @token = replace-with-jwt-from-login
+@technicalSpecificationCategoryId = cat-laptop
+@technicalSpecificationFieldId = replace-with-field-id
 
 ### Health
 GET {{AssetSphere.API_HostAddress}}/api/health
@@ -41,3 +43,59 @@ Accept: application/json
 GET {{AssetSphere.API_HostAddress}}/api/assets?page=1&limit=25
 Authorization: Bearer {{token}}
 Accept: application/json
+
+### List technical specification fields
+GET {{AssetSphere.API_HostAddress}}/api/technical-specifications?category_id={{technicalSpecificationCategoryId}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Create a dropdown specification field (administrator only)
+POST {{AssetSphere.API_HostAddress}}/api/technical-specifications
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "category_id": "{{technicalSpecificationCategoryId}}",
+  "label": "Device Tier",
+  "field_type": "Dropdown",
+  "options": ["Standard", "High Performance"],
+  "is_required": false,
+  "validation_rules": null,
+  "display_order": 10,
+  "is_enabled": true
+}
+
+### Get a technical specification field
+GET {{AssetSphere.API_HostAddress}}/api/technical-specifications/{{technicalSpecificationFieldId}}?category_id={{technicalSpecificationCategoryId}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Update a technical specification field (administrator only)
+PUT {{AssetSphere.API_HostAddress}}/api/technical-specifications/{{technicalSpecificationFieldId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "category_id": "{{technicalSpecificationCategoryId}}",
+  "label": "Device Tier",
+  "field_type": "Dropdown",
+  "options": ["Standard", "High Performance", "Engineering"],
+  "is_required": true,
+  "validation_rules": null,
+  "display_order": 10,
+  "is_enabled": true
+}
+
+### Disable a technical specification field (administrator only)
+PATCH {{AssetSphere.API_HostAddress}}/api/technical-specifications/{{technicalSpecificationFieldId}}/enabled
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "category_id": "{{technicalSpecificationCategoryId}}",
+  "is_enabled": false
+}
+
+### Remove a technical specification field without deleting saved asset values (administrator only)
+DELETE {{AssetSphere.API_HostAddress}}/api/technical-specifications/{{technicalSpecificationFieldId}}?category_id={{technicalSpecificationCategoryId}}
+Authorization: Bearer {{token}}
