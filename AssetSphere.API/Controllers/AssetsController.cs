@@ -374,52 +374,71 @@ public sealed class AssetsController(
         if (specifications.Error is not null)
             return BadRequest(new { error = specifications.Error });
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var category = await db.AssetCategories.FirstAsync(item => item.Id == body.CategoryId, cancellationToken);
-        var assetNumber = await NextAssetNumberAsync(category.Prefix, cancellationToken);
-        var assetId = $"ast-{assetNumber.ToLowerInvariant()}";
-        var now = DateTime.UtcNow;
-        var purchaseDate = body.PurchaseDate ?? DateOnly.FromDateTime(now);
-        var asset = new Asset
-        {
-            Id = assetId,
-            AssetNumber = assetNumber,
-            SerialNumber = string.IsNullOrWhiteSpace(body.SerialNumber) ? null : body.SerialNumber.Trim(),
-            Barcode = string.IsNullOrWhiteSpace(body.Barcode) ? null : body.Barcode.Trim(),
-            Name = body.Name.Trim(),
-            CategoryId = body.CategoryId,
-            ModelId = body.ModelId,
-            Brand = body.Brand.Trim(),
-            Model = body.Model.Trim(),
-            PlantId = PlantScope.PlantId,
-            DepartmentId = body.DepartmentId,
-            LocationId = body.LocationId,
-            Status = "Available",
-            Condition = body.Condition ?? "New",
-            PurchaseDate = purchaseDate,
-            PurchaseCost = body.PurchaseCost ?? 0m,
-            VendorId = body.VendorId,
-            PoNumber = body.PoNumber,
-            InvoiceNumber = body.InvoiceNumber,
-            WarrantyStart = body.WarrantyStart ?? purchaseDate,
-            WarrantyExpiry = body.WarrantyExpiry,
-            AmcDetails = body.AmcDetails,
-            ImageUrl = body.ImageUrl,
-            Description = body.Description,
-            QrCodeData = assetNumber,
-            CreatedAt = now,
-            UpdatedAt = now,
-            IsDeleted = false
-        };
-        db.Assets.Add(asset);
-        db.AssetSpecifications.Add(new AssetSpecification
-        {
-            Id = $"spec-{assetId}",
-            AssetId = assetId,
-            CustomSpecsJson = specifications.Json
-        });
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        
+string assetNumber = string.Empty;
+string assetId = string.Empty;
+Asset asset = null!;
+
+var strategy = db.Database.CreateExecutionStrategy();
+
+await strategy.ExecuteAsync(async () =>
+{
+    await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+    var category = await db.AssetCategories.FirstAsync(
+        item => item.Id == body.CategoryId, cancellationToken);
+
+    assetNumber = await NextAssetNumberAsync(category.Prefix, cancellationToken);
+    assetId = $"ast-{assetNumber.ToLowerInvariant()}";
+
+    var now = DateTime.UtcNow;
+    var purchaseDate = body.PurchaseDate ?? DateOnly.FromDateTime(now);
+
+    asset = new Asset
+    {
+        Id = assetId,
+        AssetNumber = assetNumber,
+        SerialNumber = string.IsNullOrWhiteSpace(body.SerialNumber) ? null : body.SerialNumber.Trim(),
+        Barcode = string.IsNullOrWhiteSpace(body.Barcode) ? null : body.Barcode.Trim(),
+        Name = body.Name.Trim(),
+        CategoryId = body.CategoryId,
+        ModelId = body.ModelId,
+        Brand = body.Brand.Trim(),
+        Model = body.Model.Trim(),
+        PlantId = PlantScope.PlantId,
+        DepartmentId = body.DepartmentId,
+        LocationId = body.LocationId,
+        Status = "Available",
+        Condition = body.Condition ?? "New",
+        PurchaseDate = purchaseDate,
+        PurchaseCost = body.PurchaseCost ?? 0m,
+        VendorId = body.VendorId,
+        PoNumber = body.PoNumber,
+        InvoiceNumber = body.InvoiceNumber,
+        WarrantyStart = body.WarrantyStart ?? purchaseDate,
+        WarrantyExpiry = body.WarrantyExpiry,
+        AmcDetails = body.AmcDetails,
+        ImageUrl = body.ImageUrl,
+        Description = body.Description,
+        QrCodeData = assetNumber,
+        CreatedAt = now,
+        UpdatedAt = now,
+        IsDeleted = false
+    };
+
+    db.Assets.Add(asset);
+
+    db.AssetSpecifications.Add(new AssetSpecification
+    {
+        Id = $"spec-{assetId}",
+        AssetId = assetId,
+        CustomSpecsJson = specifications.Json
+    });
+
+    await db.SaveChangesAsync(cancellationToken);
+    await transaction.CommitAsync(cancellationToken);
+      });
+
         var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
             ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
         await activity.LogAsync(userId, User.Identity?.Name ?? userId, "ASSET_CREATED", "Asset", assetId, assetNumber,
