@@ -17,6 +17,8 @@ import {
   Laptop,
   Check,
   ChevronRight,
+  PackageCheck,
+  MapPin,
   DollarSign
 } from "lucide-react";
 import {
@@ -225,7 +227,7 @@ const Dashboard = ({ onNavigate }) => {
         )
       ] })
     ] }),
-    /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3", children: [
+    /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3", children: [
       /* @__PURE__ */ jsxs("div", { className: "bg-gradient-to-br from-indigo-900 to-slate-900 text-white p-3.5 rounded-xl shadow-xs border border-indigo-800/50 flex flex-col justify-between", children: [
         /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between text-indigo-200 mb-1", children: [
           /* @__PURE__ */ jsx("span", { className: "text-[11px] font-semibold", children: "IT Portfolio" }),
@@ -234,16 +236,74 @@ const Dashboard = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("div", { className: "text-lg font-bold font-mono tracking-tight", children: formatCurrency(combinedPortfolioValue) }),
         /* @__PURE__ */ jsx("div", { className: "text-[10px] text-indigo-300/80 mt-1 truncate", children: "Capex & Software Spend" })
       ] }),
+
+/* Available in Stock Card */
+jsxs("button", {
+  type: "button",
+  onClick: () => onNavigate("/in-stock"),
+  className: "bg-white p-3.5 rounded-xl border border-emerald-100 shadow-xs flex flex-col justify-between text-left hover:shadow-md hover:border-emerald-300 transition-all cursor-pointer",
+  children: [
+    jsxs("div", {
+      className: "flex items-center justify-between text-emerald-700 mb-1",
+      children: [
+        jsx("span", {
+          className: "text-[11px] font-semibold",
+          children: "Available in Stock"
+        }),
+        jsx(PackageCheck, {
+          className: "w-3.5 h-3.5 text-emerald-600"
+        })
+      ]
+    }),
+    jsx("div", {
+      className: "text-xl font-bold text-emerald-700 font-mono tabular-nums",
+      children: hwStats?.availableAssets ?? 0
+    }),
+    jsx("div", {
+      className: "text-[10px] text-emerald-600 mt-1 font-medium",
+      children: "Click to view available assets"
+    })
+  ]
+}),
+
+/* In Use Card */
+jsxs("button", {
+  type: "button",
+  onClick: () => onNavigate("/in-use"),
+  className: "bg-white p-3.5 rounded-xl border border-blue-100 shadow-xs flex flex-col justify-between text-left hover:shadow-md hover:border-blue-300 transition-all cursor-pointer",
+  children: [
+    jsxs("div", {
+      className: "flex items-center justify-between text-blue-700 mb-1",
+      children: [
+        jsx("span", {
+          className: "text-[11px] font-semibold",
+          children: "In Use"
+        }),
+        jsx(MapPin, {
+          className: "w-3.5 h-3.5 text-blue-600"
+        })
+      ]
+    }),
+    jsx("div", {
+      className: "text-xl font-bold text-blue-700 font-mono tabular-nums",
+      children: hwStats?.assignedAssets ?? 0
+    }),
+    jsx("div", {
+      className: "text-[10px] text-blue-600 mt-1 font-medium",
+      children: "Click to view assigned assets"
+    })
+  ]
+}),
+
+
+      /* Hardware Assets Card */
       /* @__PURE__ */ jsxs("div", { className: "bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between", children: [
         /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between text-slate-500 mb-1", children: [
           /* @__PURE__ */ jsx("span", { className: "text-[11px] font-semibold", children: "Hardware Assets" }),
           /* @__PURE__ */ jsx(Laptop, { className: "w-3.5 h-3.5 text-slate-400" })
         ] }),
         /* @__PURE__ */ jsx("div", { className: "text-xl font-bold text-slate-900 font-mono tabular-nums", children: hwStats?.totalAssets ?? 0 }),
-        /* @__PURE__ */ jsxs("div", { className: "text-[10px] text-emerald-600 mt-1 font-medium truncate", children: [
-          hwStats?.availableAssets ?? 0,
-          " available in stock"
-        ] })
+        /* @__PURE__ */ jsx("div", { className: "text-[10px] text-slate-500 mt-1 font-medium truncate", children: "Total registered hardware assets" })
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "bg-white p-3.5 rounded-xl border border-sky-100 bg-sky-50/15 shadow-xs flex flex-col justify-between", children: [
         /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between text-sky-700 mb-1", children: [

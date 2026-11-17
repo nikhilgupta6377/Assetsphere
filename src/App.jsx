@@ -9,6 +9,8 @@ import { AssetBot } from "./components/robot/AssetBot.jsx";
 import { Login } from "./pages/Login.jsx";
 import { Dashboard } from "./pages/Dashboard.jsx";
 import { Inventory } from "./pages/Inventory.jsx";
+import InStock from "./pages/InStock.jsx";
+import InUse from "./pages/InUse.jsx";
 import { AssetDetail } from "./pages/AssetDetail.jsx";
 import { QRScanner } from "./pages/QRScanner.jsx";
 import { Assignments } from "./pages/Assignments.jsx";
@@ -77,6 +79,12 @@ function MainApp() {
         return /* @__PURE__ */ jsx(Dashboard, { onNavigate: navigate });
       case "/inventory":
         return /* @__PURE__ */ jsx(Inventory, { onNavigate: navigate });
+      
+      case "/in-stock":
+        return /* @__PURE__ */ jsx(InStock, { onNavigate: navigate });  
+
+      case "/in-use":
+        return /* @__PURE__ */ jsx(InUse, { onNavigate: navigate });  
       // Software License Management Module Routes
       case "/licenses":
       case "/licenses/dashboard":
