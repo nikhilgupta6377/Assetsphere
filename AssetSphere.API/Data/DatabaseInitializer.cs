@@ -74,6 +74,50 @@ public static class DatabaseInitializer
             """,
             cancellationToken);
 
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF OBJECT_ID(N'dbo.maintenance_approval_settings', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.maintenance_approval_settings
+                (
+                    plant_id nvarchar(50) NOT NULL CONSTRAINT PK_maintenance_approval_settings PRIMARY KEY,
+                    approver_email nvarchar(254) NOT NULL,
+                    updated_by_user_id nvarchar(50) NULL,
+                    updated_at datetime2 NOT NULL
+                );
+            END
+
+            IF COL_LENGTH(N'dbo.maintenance_tickets', N'approval_status') IS NULL
+                ALTER TABLE dbo.maintenance_tickets
+                    ADD approval_status nvarchar(20) NOT NULL
+                        CONSTRAINT DF_maintenance_tickets_approval_status DEFAULT ('Approved');
+            IF COL_LENGTH(N'dbo.maintenance_tickets', N'approval_approver_user_id') IS NULL
+                ALTER TABLE dbo.maintenance_tickets ADD approval_approver_user_id nvarchar(50) NULL;
+            IF COL_LENGTH(N'dbo.maintenance_tickets', N'approval_approver_email') IS NULL
+                ALTER TABLE dbo.maintenance_tickets ADD approval_approver_email nvarchar(254) NULL;
+            IF COL_LENGTH(N'dbo.maintenance_tickets', N'approval_token_hash') IS NULL
+                ALTER TABLE dbo.maintenance_tickets ADD approval_token_hash nvarchar(64) NULL;
+            IF COL_LENGTH(N'dbo.maintenance_tickets', N'approval_token_expires_at') IS NULL
+                ALTER TABLE dbo.maintenance_tickets ADD approval_token_expires_at datetime2 NULL;
+            IF COL_LENGTH(N'dbo.maintenance_tickets', N'approval_comments') IS NULL
+                ALTER TABLE dbo.maintenance_tickets ADD approval_comments nvarchar(2000) NULL;
+            IF COL_LENGTH(N'dbo.maintenance_tickets', N'approval_decision_by_user_id') IS NULL
+                ALTER TABLE dbo.maintenance_tickets ADD approval_decision_by_user_id nvarchar(50) NULL;
+            IF COL_LENGTH(N'dbo.maintenance_tickets', N'approval_decision_by_email') IS NULL
+                ALTER TABLE dbo.maintenance_tickets ADD approval_decision_by_email nvarchar(254) NULL;
+            IF COL_LENGTH(N'dbo.maintenance_tickets', N'approval_decided_at') IS NULL
+                ALTER TABLE dbo.maintenance_tickets ADD approval_decided_at datetime2 NULL;
+            IF NOT EXISTS
+            (
+                SELECT 1 FROM sys.indexes
+                WHERE name = N'idx_maintenance_approval_status'
+                    AND object_id = OBJECT_ID(N'dbo.maintenance_tickets')
+            )
+                CREATE INDEX idx_maintenance_approval_status
+                    ON dbo.maintenance_tickets (approval_status);
+            """,
+            cancellationToken);
+
         await MigrateLegacySpecificationValuesAsync(db, cancellationToken);
 
         if (!await db.Plants.AnyAsync(plant => plant.Id == "plant-chennai", cancellationToken))
@@ -133,10 +177,10 @@ public static class DatabaseInitializer
                 new User
                 {
                     Id = "usr-auditor",
-                    Email = "auditor@dixon.demo",
-                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("auditor123"),
+                    Email = "approver@dixon.demo",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("approver123"),
                     FullName = "Meenakshi Sundaram",
-                    Role = "Auditor",
+                    Role = "Approver",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
@@ -144,8 +188,20 @@ public static class DatabaseInitializer
             };
             foreach (var user in demoUsers)
             {
-                if (!await db.Users.AnyAsync(item => item.Email == user.Email, cancellationToken))
+                if (!await db.Users.AnyAsync(
+                    item => item.Id == user.Id || item.Email == user.Email,
+                    cancellationToken))
                     db.Users.Add(user);
+            }
+
+            var existingApprover = await db.Users
+                .FirstOrDefaultAsync(item => item.Id == "usr-auditor" || item.Email == "auditor@dixon.demo", cancellationToken);
+            if (existingApprover != null)
+            {
+                existingApprover.Email = "approver@dixon.demo";
+                existingApprover.PasswordHash = BCrypt.Net.BCrypt.HashPassword("approver123");
+                existingApprover.Role = "Approver";
+                existingApprover.UpdatedAt = DateTime.UtcNow;
             }
         }
 

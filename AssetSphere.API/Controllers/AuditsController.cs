@@ -106,7 +106,7 @@ public sealed class AuditsController(ApplicationDbContext db, IActivityService a
     }
 
     [HttpPost]
-    [Authorize(Roles = "Super Admin,IT Administrator,Auditor")]
+    [Authorize(Roles = "Super Admin,IT Administrator,Approver")]
     public async Task<IActionResult> CreateSession([FromBody] CreateAuditBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.Title) || string.IsNullOrWhiteSpace(body.PlantId))
@@ -178,7 +178,7 @@ public sealed class AuditsController(ApplicationDbContext db, IActivityService a
     }
 
     [HttpPost("{id}/scan")]
-    [Authorize(Roles = "Super Admin,IT Administrator,Auditor,IT Engineer")]
+    [Authorize(Roles = "Super Admin,IT Administrator,Approver,IT Engineer")]
     public async Task<IActionResult> Scan(string id, [FromBody] ScanAuditBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.AssetQuery))
@@ -260,11 +260,18 @@ public sealed class AuditsController(ApplicationDbContext db, IActivityService a
             newValues: new { status, condition = body.Condition, notes },
             remarks: $"Audit scanned {asset.AssetNumber}: Result {status}",
             cancellationToken: cancellationToken);
+        if (status != "Verified")
+        {
+            await activity.NotifyAsync(null, "Audit Discrepancy Found",
+                $"{session.AuditNumber}: {asset.AssetNumber} flagged as {status}. {notes}",
+                status is "Damaged" or "Not Found" or "Unregistered Asset" ? "alert" : "warning",
+                "/audits", cancellationToken);
+        }
         return Ok(new { success = true, verification_status = status, asset_number = asset.AssetNumber, notes });
     }
 
     [HttpPost("{id}/complete")]
-    [Authorize(Roles = "Super Admin,IT Administrator,Auditor")]
+    [Authorize(Roles = "Super Admin,IT Administrator,Approver")]
     public async Task<IActionResult> Complete(string id, CancellationToken cancellationToken)
     {
         var session = await db.AuditSessions.FirstOrDefaultAsync(item =>
@@ -288,6 +295,12 @@ public sealed class AuditsController(ApplicationDbContext db, IActivityService a
             "Audit", session.Id, session.AuditNumber,
             remarks: "Physical audit session completed and discrepancies locked.",
             cancellationToken: cancellationToken);
+        if (pending.Count > 0)
+        {
+            await activity.NotifyAsync(null, "Audit Completed with Missing Assets",
+                $"{session.AuditNumber}: {pending.Count} asset(s) were not located during the audit.",
+                "alert", "/audits", cancellationToken);
+        }
         return Ok(new { success = true, message = "Audit session finalized successfully." });
     }
 

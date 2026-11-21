@@ -35,6 +35,24 @@ public partial class MaintenanceTicket
 
     public string Status { get; set; } = null!;
 
+    public string ApprovalStatus { get; set; } = "Approved";
+
+    public string? ApprovalApproverUserId { get; set; }
+
+    public string? ApprovalApproverEmail { get; set; }
+
+    public string? ApprovalTokenHash { get; set; }
+
+    public DateTime? ApprovalTokenExpiresAt { get; set; }
+
+    public string? ApprovalComments { get; set; }
+
+    public string? ApprovalDecisionByUserId { get; set; }
+
+    public string? ApprovalDecisionByEmail { get; set; }
+
+    public DateTime? ApprovalDecidedAt { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

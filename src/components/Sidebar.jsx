@@ -45,7 +45,8 @@ const Sidebar = ({ currentPath, onNavigate }) => {
       [sectionId]: !prev[sectionId]
     }));
   };
- const assetGroup = {
+
+const assetGroup = {
   id: "assets",
   name: "Hardware Assets",
   icon: Package,
@@ -56,7 +57,7 @@ const Sidebar = ({ currentPath, onNavigate }) => {
     { id: "asset-assignments", name: "Custody & Allocations", path: "/assignments", icon: UserCheck, roles: ["Super Admin", "IT Administrator", "IT Engineer", "Store Manager", "Employee"] },
     { id: "asset-maintenance", name: "Maintenance & Tickets", path: "/maintenance", icon: Wrench, roles: ["Super Admin", "IT Administrator", "IT Manager", "IT Engineer", "Store Manager"] },
     { id: "asset-procurement", name: "Procurement & Orders", path: "/procurement", icon: ShoppingBag, roles: ["Super Admin", "IT Administrator", "Store Manager", "IT Manager"] },
-    { id: "asset-reports", name: "Hardware Reports", path: "/reports", icon: BarChart3, roles: ["Super Admin", "IT Administrator", "IT Manager", "Auditor"] }
+    { id: "asset-reports", name: "Hardware Reports", path: "/reports", icon: BarChart3, roles: ["Super Admin", "IT Administrator", "IT Manager", "Approver"] }
   ]
 };
 
@@ -69,20 +70,20 @@ const Sidebar = ({ currentPath, onNavigate }) => {
       { id: "lic-inventory", name: "License Inventory", path: "/licenses/inventory" },
       { id: "lic-assignments", name: "Seat Assignments", path: "/licenses/assignments" },
       { id: "lic-renewals", name: "Expiry & Renewals", path: "/licenses/renewals", roles: ["Super Admin", "IT Administrator", "IT Manager", "Store Manager"] },
-      { id: "lic-reports", name: "License Reports", path: "/licenses/reports", roles: ["Super Admin", "IT Administrator", "IT Manager", "Auditor"] }
+      { id: "lic-reports", name: "License Reports", path: "/licenses/reports", roles: ["Super Admin", "IT Administrator", "IT Manager", "Approver"] }
     ]
   };
   const adminGroup = {
     id: "admin",
     name: "Administration & Masters",
     icon: SlidersHorizontal,
-    roles: ["Super Admin", "IT Administrator", "IT Manager", "Store Manager", "Auditor"],
+    roles: ["Super Admin", "IT Administrator", "IT Manager", "Store Manager", "Approver"],
     items: [
-      { id: "admin-locations", name: "Plant Locations", path: "/locations", icon: MapPin, roles: ["Super Admin", "IT Administrator", "IT Engineer", "Store Manager", "Auditor"] },
-      { id: "admin-employees", name: "Employee Directory", path: "/employees", icon: Users, roles: ["Super Admin", "IT Administrator", "IT Manager", "IT Engineer", "Store Manager", "Auditor"] },
+      { id: "admin-locations", name: "Plant Locations", path: "/locations", icon: MapPin, roles: ["Super Admin", "IT Administrator", "IT Engineer", "Store Manager", "Approver"] },
+      { id: "admin-employees", name: "Employee Directory", path: "/employees", icon: Users, roles: ["Super Admin", "IT Administrator", "IT Manager", "IT Engineer", "Store Manager", "Approver"] },
       { id: "admin-vendors", name: "Vendors & Suppliers", path: "/vendors", icon: Building2, roles: ["Super Admin", "IT Administrator", "Store Manager", "IT Manager"] },
       { id: "admin-categories", name: "Categories & Specs", path: "/categories", icon: FolderTree, roles: ["Super Admin", "IT Administrator"] },
-      { id: "admin-activity", name: "Activity & Audit Logs", path: "/activity", icon: History, roles: ["Super Admin", "IT Administrator", "IT Manager", "Auditor"] },
+      { id: "admin-activity", name: "Activity & Audit Logs", path: "/activity", icon: History, roles: ["Super Admin", "IT Administrator", "IT Manager", "Approver"] },
       { id: "admin-settings", name: "System Settings", path: "/settings", icon: Settings }
     ]
   };

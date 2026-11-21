@@ -90,11 +90,14 @@ const Assignments = ({ onNavigate }) => {
     setActionLoading(true);
     setActionError(null);
     try {
-      await api.returnAssignment(showReturnModal.id, {
+      const result = await api.returnAssignment(showReturnModal.id, {
         return_condition: returnCondition,
         return_remarks: returnRemarks,
         return_to_location_id: returnLocationId || void 0
       });
+      if (result.approver_email_sent === false) {
+        alert(result.email_message || "Return processed, but the approval email could not be sent.");
+      }
       setShowReturnModal(null);
       loadAssignments();
       loadMetadata();

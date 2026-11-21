@@ -15,7 +15,7 @@ const Login = () => {
   const demoAccounts = [
     { role: "Super Admin", email: "admin@dixon.demo", pass: "admin123", plant: "Chennai Plant", desc: "System administration for Chennai Plant" },
     { role: "IT Administrator", email: "it.admin@dixon.demo", pass: "itadmin123", plant: "Chennai Plant", desc: "Asset lifecycle, registration, and configurations" },
-    { role: "Auditor", email: "auditor@dixon.demo", pass: "auditor123", plant: "Chennai Plant", desc: "Physical verification and discrepancy reports for Chennai Plant" }
+    { role: "Approver", email: "approver@dixon.demo", pass: "approver123", plant: "Chennai Plant", desc: "Physical verification and discrepancy reports for Chennai Plant" }
   ];
   const handleSubmit = async (e) => {
     e.preventDefault();

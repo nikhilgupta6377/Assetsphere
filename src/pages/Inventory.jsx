@@ -129,6 +129,9 @@ const Inventory = ({ onNavigate }) => {
     try {
       const res = await api.createAsset({
         ...formData,
+        location_id: formData.location_id || null,
+        vendor_id: formData.vendor_id || null,
+        warranty_expiry: formData.warranty_expiry || null,
         custom_specs_json: JSON.stringify(technicalSpecificationValues)
       });
       setShowCreateModal(false);

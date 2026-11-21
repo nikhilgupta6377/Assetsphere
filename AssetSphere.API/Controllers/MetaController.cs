@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using AssetSphere.API.Data;
 using AssetSphere.API.Data.Entities;
 using AssetSphere.API.Services;
@@ -233,6 +234,82 @@ public sealed class MetaController(
         return Ok(new { employees });
     }
 
+    [HttpPost("employees")]
+    [Authorize(Roles = "Super Admin,IT Administrator")]
+    public async Task<IActionResult> CreateEmployee([FromBody] EmployeeRequest request, CancellationToken cancellationToken)
+    {
+        var employeeId = request.EmployeeId?.Trim().ToUpperInvariant();
+        var normalizedEmployeeId = employeeId?.ToLowerInvariant();
+        var fullName = request.FullName?.Trim();
+        var email = request.Email?.Trim().ToLowerInvariant();
+        var department = request.Department?.Trim();
+        var designation = request.Designation?.Trim();
+        var phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+
+        if (string.IsNullOrWhiteSpace(employeeId) ||
+            string.IsNullOrWhiteSpace(fullName) ||
+            string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(department) ||
+            string.IsNullOrWhiteSpace(designation))
+        {
+            return BadRequest(new { error = "Employee ID, name, email, department, and designation are required." });
+        }
+
+        if (employeeId.Length > 50 || fullName.Length > 150 || email.Length > 200 ||
+            department.Length > 150 || designation.Length > 150 || (phone?.Length ?? 0) > 50)
+        {
+            return BadRequest(new { error = "One or more employee fields exceed the maximum allowed length." });
+        }
+
+        if (!MailAddress.TryCreate(email, out var mailAddress) ||
+            !mailAddress.Address.Equals(email, StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { error = "Enter a valid email address." });
+        }
+
+        var employeeExists = await db.Employees.AnyAsync(employee =>
+            employee.EmployeeId.ToLower() == normalizedEmployeeId ||
+            employee.Email.ToLower() == email, cancellationToken);
+        if (employeeExists)
+        {
+            return Conflict(new { error = "An employee with this ID or email already exists." });
+        }
+
+        var employee = new Employee
+        {
+            Id = $"emp-{Guid.NewGuid():N}",
+            EmployeeId = employeeId,
+            FullName = fullName,
+            Email = email,
+            Department = department,
+            PlantId = PlantScope.PlantId,
+            Designation = designation,
+            Phone = phone,
+            Status = "Active"
+        };
+        db.Employees.Add(employee);
+        await db.SaveChangesAsync(cancellationToken);
+        await LogAsync("EMPLOYEE_CREATED", "Employee", employee.Id, employee.FullName, $"Employee {employee.EmployeeId} added to the directory", cancellationToken);
+
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            employee = new
+            {
+                employee.Id,
+                employee.EmployeeId,
+                employee.FullName,
+                employee.Email,
+                employee.Department,
+                employee.PlantId,
+                employee.Designation,
+                employee.Phone,
+                employee.Status,
+                plant_name = "Chennai Plant",
+                assigned_asset_count = 0
+            }
+        });
+    }
+
     [HttpGet("vendors")]
     [AllowAnonymous]
     public async Task<IActionResult> GetVendors(CancellationToken cancellationToken)
@@ -317,6 +394,14 @@ public sealed class MetaController(
         string? Prefix,
         string? Description,
         string? Icon);
+
+    public sealed record EmployeeRequest(
+        string? EmployeeId,
+        string? FullName,
+        string? Email,
+        string? Department,
+        string? Designation,
+        string? Phone);
 
     public sealed record VendorRequest(
         string? Name,

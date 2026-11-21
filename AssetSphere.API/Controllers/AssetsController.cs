@@ -363,7 +363,11 @@ public sealed class AssetsController(
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Assets can only be created for Chennai Plant." });
         if (!await db.AssetCategories.AnyAsync(item => item.Id == body.CategoryId, cancellationToken))
             return BadRequest(new { error = "Asset category was not found." });
-        var referenceError = await ValidateAssetReferencesAsync(body.DepartmentId, body.LocationId, body.VendorId, body.ModelId, body.CategoryId, cancellationToken);
+        var departmentId = NormalizeOptionalId(body.DepartmentId);
+        var locationId = NormalizeOptionalId(body.LocationId);
+        var vendorId = NormalizeOptionalId(body.VendorId);
+        var modelId = NormalizeOptionalId(body.ModelId);
+        var referenceError = await ValidateAssetReferencesAsync(departmentId, locationId, vendorId, modelId, body.CategoryId, cancellationToken);
         if (referenceError is not null)
             return BadRequest(new { error = referenceError });
         if (!string.IsNullOrWhiteSpace(body.SerialNumber) &&
@@ -374,71 +378,79 @@ public sealed class AssetsController(
         if (specifications.Error is not null)
             return BadRequest(new { error = specifications.Error });
 
-        
-string assetNumber = string.Empty;
-string assetId = string.Empty;
-Asset asset = null!;
+        string assetNumber = string.Empty;
+        string assetId = string.Empty;
+        Asset asset = null!;
 
-var strategy = db.Database.CreateExecutionStrategy();
+        var strategy = db.Database.CreateExecutionStrategy();
 
-await strategy.ExecuteAsync(async () =>
-{
-    await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction =
+                await db.Database.BeginTransactionAsync(cancellationToken);
 
-    var category = await db.AssetCategories.FirstAsync(
-        item => item.Id == body.CategoryId, cancellationToken);
+            var category = await db.AssetCategories.FirstAsync(
+                item => item.Id == body.CategoryId,
+                cancellationToken);
 
-    assetNumber = await NextAssetNumberAsync(category.Prefix, cancellationToken);
-    assetId = $"ast-{assetNumber.ToLowerInvariant()}";
+            assetNumber = await NextAssetNumberAsync(
+                category.Prefix,
+                cancellationToken);
 
-    var now = DateTime.UtcNow;
-    var purchaseDate = body.PurchaseDate ?? DateOnly.FromDateTime(now);
+            assetId = $"ast-{assetNumber.ToLowerInvariant()}";
 
-    asset = new Asset
-    {
-        Id = assetId,
-        AssetNumber = assetNumber,
-        SerialNumber = string.IsNullOrWhiteSpace(body.SerialNumber) ? null : body.SerialNumber.Trim(),
-        Barcode = string.IsNullOrWhiteSpace(body.Barcode) ? null : body.Barcode.Trim(),
-        Name = body.Name.Trim(),
-        CategoryId = body.CategoryId,
-        ModelId = body.ModelId,
-        Brand = body.Brand.Trim(),
-        Model = body.Model.Trim(),
-        PlantId = PlantScope.PlantId,
-        DepartmentId = body.DepartmentId,
-        LocationId = body.LocationId,
-        Status = "Available",
-        Condition = body.Condition ?? "New",
-        PurchaseDate = purchaseDate,
-        PurchaseCost = body.PurchaseCost ?? 0m,
-        VendorId = body.VendorId,
-        PoNumber = body.PoNumber,
-        InvoiceNumber = body.InvoiceNumber,
-        WarrantyStart = body.WarrantyStart ?? purchaseDate,
-        WarrantyExpiry = body.WarrantyExpiry,
-        AmcDetails = body.AmcDetails,
-        ImageUrl = body.ImageUrl,
-        Description = body.Description,
-        QrCodeData = assetNumber,
-        CreatedAt = now,
-        UpdatedAt = now,
-        IsDeleted = false
-    };
+            var now = DateTime.UtcNow;
+            var purchaseDate = body.PurchaseDate
+                ?? DateOnly.FromDateTime(now);
 
-    db.Assets.Add(asset);
+            asset = new Asset
+            {
+                Id = assetId,
+                AssetNumber = assetNumber,
+                SerialNumber = string.IsNullOrWhiteSpace(body.SerialNumber)
+                    ? null
+                    : body.SerialNumber.Trim(),
+                Barcode = string.IsNullOrWhiteSpace(body.Barcode)
+                    ? null
+                    : body.Barcode.Trim(),
+                Name = body.Name.Trim(),
+                CategoryId = body.CategoryId,
+                ModelId = modelId,
+                Brand = body.Brand.Trim(),
+                Model = body.Model.Trim(),
+                PlantId = PlantScope.PlantId,
+                DepartmentId = departmentId,
+                LocationId = locationId,
+                Status = "Available",
+                Condition = body.Condition ?? "New",
+                PurchaseDate = purchaseDate,
+                PurchaseCost = body.PurchaseCost ?? 0m,
+                VendorId = vendorId,
+                PoNumber = body.PoNumber,
+                InvoiceNumber = body.InvoiceNumber,
+                WarrantyStart = body.WarrantyStart ?? purchaseDate,
+                WarrantyExpiry = body.WarrantyExpiry,
+                AmcDetails = body.AmcDetails,
+                ImageUrl = body.ImageUrl,
+                Description = body.Description,
+                QrCodeData = assetNumber,
+                CreatedAt = now,
+                UpdatedAt = now,
+                IsDeleted = false
+            };
 
-    db.AssetSpecifications.Add(new AssetSpecification
-    {
-        Id = $"spec-{assetId}",
-        AssetId = assetId,
-        CustomSpecsJson = specifications.Json
-    });
+            db.Assets.Add(asset);
 
-    await db.SaveChangesAsync(cancellationToken);
-    await transaction.CommitAsync(cancellationToken);
-      });
+            db.AssetSpecifications.Add(new AssetSpecification
+            {
+                Id = $"spec-{assetId}",
+                AssetId = assetId,
+                CustomSpecsJson = specifications.Json
+            });
 
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
         var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
             ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
         await activity.LogAsync(userId, User.Identity?.Name ?? userId, "ASSET_CREATED", "Asset", assetId, assetNumber,
@@ -465,7 +477,10 @@ await strategy.ExecuteAsync(async () =>
             return NotFound(new { error = "Asset not found" });
         if (body.PlantId is not null && body.PlantId != PlantScope.PlantId)
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Assets cannot be moved to another plant." });
-        var referenceError = await ValidateAssetReferencesAsync(body.DepartmentId, body.LocationId, body.VendorId, null, asset.CategoryId, cancellationToken);
+        var departmentId = body.DepartmentId is null ? asset.DepartmentId : NormalizeOptionalId(body.DepartmentId);
+        var locationId = body.LocationId is null ? asset.LocationId : NormalizeOptionalId(body.LocationId);
+        var vendorId = body.VendorId is null ? asset.VendorId : NormalizeOptionalId(body.VendorId);
+        var referenceError = await ValidateAssetReferencesAsync(departmentId, locationId, vendorId, null, asset.CategoryId, cancellationToken);
         if (referenceError is not null)
             return BadRequest(new { error = referenceError });
         if (body.SerialNumber is not null &&
@@ -473,12 +488,12 @@ await strategy.ExecuteAsync(async () =>
             return BadRequest(new { error = "Serial number is already assigned to another asset." });
 
         asset.Name = body.Name ?? asset.Name;
-        asset.DepartmentId = body.DepartmentId ?? asset.DepartmentId;
-        asset.LocationId = body.LocationId ?? asset.LocationId;
+        asset.DepartmentId = departmentId;
+        asset.LocationId = locationId;
         asset.Condition = body.Condition ?? asset.Condition;
         asset.PurchaseDate = body.PurchaseDate ?? asset.PurchaseDate;
         asset.PurchaseCost = body.PurchaseCost ?? asset.PurchaseCost;
-        asset.VendorId = body.VendorId ?? asset.VendorId;
+        asset.VendorId = vendorId;
         asset.PoNumber = body.PoNumber ?? asset.PoNumber;
         asset.InvoiceNumber = body.InvoiceNumber ?? asset.InvoiceNumber;
         asset.WarrantyStart = body.WarrantyStart ?? asset.WarrantyStart;
@@ -562,6 +577,9 @@ await strategy.ExecuteAsync(async () =>
 
     private IQueryable<Asset> ChennaiAssets() =>
         db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted);
+
+    private static string? NormalizeOptionalId(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private async Task<string?> ValidateAssetReferencesAsync(
         string? departmentId,

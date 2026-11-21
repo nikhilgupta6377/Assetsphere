@@ -11,11 +11,14 @@ namespace AssetSphere.API.Controllers;
 [ApiController]
 [Route("api/notifications")]
 [Authorize]
-public sealed class NotificationsController(ApplicationDbContext db) : ControllerBase
+public sealed class NotificationsController(
+    ApplicationDbContext db,
+    NotificationAlertService alertService) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetNotifications(CancellationToken cancellationToken)
     {
+        await alertService.EnsureCurrentAlertsAsync(cancellationToken);
         var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
             ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
         var candidates = await db.Notifications

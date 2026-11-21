@@ -20,9 +20,16 @@ if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
 builder.Services.AddScoped<IAssetSphereService, AssetSphereService>();
 builder.Services.AddScoped<IActivityService, ActivityService>();
+builder.Services.AddScoped<MaintenanceTicketNumberService>();
+builder.Services.AddSingleton<MaintenanceApprovalLinkService>();
+builder.Services.AddScoped<NotificationAlertService>();
+builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection(SmtpSettings.SectionName));
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<MaintenanceTicketEmailService>();
 builder.Services.AddScoped<ITechnicalSpecificationService, TechnicalSpecificationService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 

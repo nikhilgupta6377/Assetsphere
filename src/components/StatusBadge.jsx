@@ -28,6 +28,7 @@ const StatusBadge = ({ status, size = "md" }) => {
       dotClass = "bg-slate-500";
       break;
     case "Pending Approval":
+    case "Pending":
     case "Requested":
     case "Under Review":
       colorClass = "text-amber-800 bg-amber-50 border-amber-200";

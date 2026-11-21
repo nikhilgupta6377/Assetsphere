@@ -18,6 +18,7 @@ import { Requests } from "./pages/Requests.jsx";
 import { Audits } from "./pages/Audits.jsx";
 import { Locations } from "./pages/Locations.jsx";
 import { Maintenance } from "./pages/Maintenance.jsx";
+import { MaintenanceApproval } from "./pages/MaintenanceApproval.jsx";
 import { Procurement } from "./pages/Procurement.jsx";
 import { Reports } from "./pages/Reports.jsx";
 import { Employees } from "./pages/Employees.jsx";
@@ -37,8 +38,10 @@ function MainApp() {
   const [currentPath, setCurrentPath] = useState(() => {
     return window.location.pathname === "/" ? "/dashboard" : window.location.pathname;
   });
+  const approvalToken = new URLSearchParams(window.location.search).get("token");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
   const navigate = (path) => {
     setCurrentPath(path);
     window.history.pushState({}, "", path);
@@ -59,9 +62,17 @@ function MainApp() {
     ] });
   }
   if (!user) {
+    if (approvalToken && currentPath.startsWith("/maintenance/approval/")) {
+      const ticketId = currentPath.slice("/maintenance/approval/".length);
+      return /* @__PURE__ */ jsx(MaintenanceApproval, { ticketId, approvalToken, onNavigate: navigate });
+    }
     return /* @__PURE__ */ jsx(Login, {});
   }
   const renderPage = () => {
+    if (currentPath.startsWith("/maintenance/approval/")) {
+      const ticketId = currentPath.slice("/maintenance/approval/".length);
+      return /* @__PURE__ */ jsx(MaintenanceApproval, { ticketId, approvalToken, onNavigate: navigate });
+    }
     if (currentPath.startsWith("/inventory/")) {
       const assetId = currentPath.replace("/inventory/", "");
       return /* @__PURE__ */ jsx(
@@ -140,7 +151,9 @@ function MainApp() {
           currentPath,
           onOpenSearch: () => setIsSearchOpen(true),
           onOpenNotifications: () => setIsNotificationsOpen(true),
-          onNavigate: navigate
+          onNavigate: navigate,
+          unreadCount: notificationUnreadCount,
+          onUnreadCountChange: setNotificationUnreadCount
         }
       ),
       /* @__PURE__ */ jsx("main", { className: "flex-1 overflow-y-auto bg-slate-50", children: renderPage() })
@@ -158,7 +171,8 @@ function MainApp() {
       {
         isOpen: isNotificationsOpen,
         onClose: () => setIsNotificationsOpen(false),
-        onNavigate: navigate
+        onNavigate: navigate,
+        onUnreadCountChange: setNotificationUnreadCount
       }
     ),
     /* @__PURE__ */ jsx(

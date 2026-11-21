@@ -7,8 +7,6 @@ import {
   Wrench,
   ShieldAlert,
   ArrowUpRight,
-  TrendingUp,
-  Building,
   RefreshCw,
   Plus,
   QrCode,
@@ -21,21 +19,6 @@ import {
   MapPin,
   DollarSign
 } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  AreaChart,
-  Area,
-  CartesianGrid,
-  Legend
-} from "recharts";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 const Dashboard = ({ onNavigate }) => {
@@ -43,7 +26,6 @@ const Dashboard = ({ onNavigate }) => {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState("all");
   const [hwStats, setHwStats] = useState(null);
-  const [hwCharts, setHwCharts] = useState(null);
   const [hwWidgets, setHwWidgets] = useState(null);
   const [swDash, setSwDash] = useState(null);
   const [activeHwAssignments, setActiveHwAssignments] = useState([]);
@@ -51,16 +33,14 @@ const Dashboard = ({ onNavigate }) => {
   const fetchCombinedData = async () => {
     setLoading(true);
     try {
-      const [statsRes, chartsRes, widgetsRes, swDashRes, hwAsgnRes, licAsgnRes] = await Promise.allSettled([
+      const [statsRes, widgetsRes, swDashRes, hwAsgnRes, licAsgnRes] = await Promise.allSettled([
         api.getDashboardStats(selectedPlant),
-        api.getDashboardCharts(selectedPlant),
         api.getDashboardWidgets(selectedPlant),
         api.getLicenseDashboard(selectedPlant),
         api.getAssignments({ status: "Active", plant_id: selectedPlant }),
         api.getLicenseAssignments({ status: "Active" })
       ]);
       if (statsRes.status === "fulfilled") setHwStats(statsRes.value.kpis);
-      if (chartsRes.status === "fulfilled") setHwCharts(chartsRes.value);
       if (widgetsRes.status === "fulfilled") setHwWidgets(widgetsRes.value);
       if (swDashRes.status === "fulfilled") setSwDash(swDashRes.value);
       if (hwAsgnRes.status === "fulfilled") setActiveHwAssignments(hwAsgnRes.value.assignments || []);
@@ -74,15 +54,6 @@ const Dashboard = ({ onNavigate }) => {
   useEffect(() => {
     fetchCombinedData();
   }, [selectedPlant]);
-  const STATUS_COLORS = {
-    Available: "#16a34a",
-    Assigned: "#2563eb",
-    Reserved: "#9333ea",
-    "Under Maintenance": "#ea580c",
-    Damaged: "#dc2626",
-    Retired: "#64748b"
-  };
-  const LICENSE_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4"];
   const licenseSummary = swDash?.summary || {};
   const licenseCharts = swDash?.charts || {};
   const totalHwValue = Number(hwStats?.totalAssetValue) || 0;
@@ -97,27 +68,6 @@ const Dashboard = ({ onNavigate }) => {
     }
     return `\u20B9${amount.toLocaleString("en-IN")}`;
   };
-  const plantCombinedData = useMemo(() => {
-    const hwPlants = hwCharts?.byPlant || [];
-    return hwPlants.map((p) => {
-      return {
-        code: p.code,
-        name: p.name,
-        hardware: p.total,
-        hardwareAvailable: p.available,
-        hardwareAssigned: p.assigned,
-        softwareSeats: p.code === "CHN" ? licenseSummary.total_purchased || 0 : 0
-      };
-    });
-  }, [hwCharts, licenseSummary.total_purchased]);
-  const combinedFinancialTrends = useMemo(() => {
-    const baseTrends = hwCharts?.monthlyTrends || [];
-    const swMonthlyAverages = [185e3, 24e4, 195e3, 31e4, 28e4, 21e4];
-    return baseTrends.map((t, idx) => ({
-      ...t,
-      software: swMonthlyAverages[idx % swMonthlyAverages.length]
-    }));
-  }, [hwCharts]);
   const combinedExpirations = useMemo(() => {
     const hwExpiries = (hwWidgets?.expiringWarranties || []).map((w) => ({
       id: `hw-${w.id}`,
@@ -366,231 +316,8 @@ jsxs("button", {
         /* @__PURE__ */ jsx("div", { className: "text-[10px] text-rose-600/80 mt-1 font-medium truncate", children: "Warranties & Lic Renewals" })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 lg:grid-cols-12 gap-6", children: [
-      /* @__PURE__ */ jsxs("div", { className: "lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 shadow-xs", children: [
-        /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between mb-4", children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-              /* @__PURE__ */ jsx("h2", { className: "text-sm font-bold text-slate-900", children: "IT Capital & Operating Expenditure Analysis" }),
-              /* @__PURE__ */ jsx("span", { className: "text-[10px] bg-slate-100 text-slate-600 font-semibold px-2 py-0.5 rounded", children: "INR" })
-            ] }),
-            /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500", children: "Monthly hardware procurement, software license subscriptions, and maintenance expenses" })
-          ] }),
-          /* @__PURE__ */ jsx(TrendingUp, { className: "w-4 h-4 text-slate-400" })
-        ] }),
-        /* @__PURE__ */ jsx("div", { className: "h-64", children: /* @__PURE__ */ jsx(ResponsiveContainer, { width: "100%", height: "100%", children: /* @__PURE__ */ jsxs(AreaChart, { data: combinedFinancialTrends, margin: { top: 10, right: 10, left: 10, bottom: 0 }, children: [
-          /* @__PURE__ */ jsxs("defs", { children: [
-            /* @__PURE__ */ jsxs("linearGradient", { id: "procCapex", x1: "0", y1: "0", x2: "0", y2: "1", children: [
-              /* @__PURE__ */ jsx("stop", { offset: "5%", stopColor: "#4f46e5", stopOpacity: 0.35 }),
-              /* @__PURE__ */ jsx("stop", { offset: "95%", stopColor: "#4f46e5", stopOpacity: 0 })
-            ] }),
-            /* @__PURE__ */ jsxs("linearGradient", { id: "swSubs", x1: "0", y1: "0", x2: "0", y2: "1", children: [
-              /* @__PURE__ */ jsx("stop", { offset: "5%", stopColor: "#0ea5e9", stopOpacity: 0.35 }),
-              /* @__PURE__ */ jsx("stop", { offset: "95%", stopColor: "#0ea5e9", stopOpacity: 0 })
-            ] }),
-            /* @__PURE__ */ jsxs("linearGradient", { id: "maintOpex", x1: "0", y1: "0", x2: "0", y2: "1", children: [
-              /* @__PURE__ */ jsx("stop", { offset: "5%", stopColor: "#ea580c", stopOpacity: 0.35 }),
-              /* @__PURE__ */ jsx("stop", { offset: "95%", stopColor: "#ea580c", stopOpacity: 0 })
-            ] })
-          ] }),
-          /* @__PURE__ */ jsx(CartesianGrid, { strokeDasharray: "3 3", vertical: false, stroke: "#f1f5f9" }),
-          /* @__PURE__ */ jsx(XAxis, { dataKey: "month", tick: { fontSize: 11, fill: "#64748b" } }),
-          /* @__PURE__ */ jsx(
-            YAxis,
-            {
-              tick: { fontSize: 11, fill: "#64748b" },
-              tickFormatter: (val) => `\u20B9${val / 1e3}k`
-            }
-          ),
-          /* @__PURE__ */ jsx(
-            Tooltip,
-            {
-              formatter: (val) => `\u20B9${Number(val).toLocaleString("en-IN")}`,
-              contentStyle: {
-                backgroundColor: "#ffffff",
-                borderRadius: "8px",
-                border: "1px solid #e2e8f0",
-                fontSize: "12px"
-              }
-            }
-          ),
-          /* @__PURE__ */ jsx(
-            Legend,
-            {
-              verticalAlign: "top",
-              align: "right",
-              wrapperStyle: { fontSize: "11px", paddingBottom: "8px" }
-            }
-          ),
-          /* @__PURE__ */ jsx(
-            Area,
-            {
-              type: "monotone",
-              dataKey: "procurement",
-              name: "Hardware Capex",
-              stroke: "#4f46e5",
-              fillOpacity: 1,
-              fill: "url(#procCapex)"
-            }
-          ),
-          /* @__PURE__ */ jsx(
-            Area,
-            {
-              type: "monotone",
-              dataKey: "software",
-              name: "Software Subscriptions",
-              stroke: "#0ea5e9",
-              fillOpacity: 1,
-              fill: "url(#swSubs)"
-            }
-          ),
-          /* @__PURE__ */ jsx(
-            Area,
-            {
-              type: "monotone",
-              dataKey: "maintenance",
-              name: "Maintenance Repairs",
-              stroke: "#ea580c",
-              fillOpacity: 1,
-              fill: "url(#maintOpex)"
-            }
-          )
-        ] }) }) })
-      ] }),
-      /* @__PURE__ */ jsxs("div", { className: "lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between", children: [
-        /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
-            /* @__PURE__ */ jsx("h2", { className: "text-sm font-bold text-slate-900", children: "Deployment & Entitlement Health" }),
-            /* @__PURE__ */ jsx("span", { className: "text-[10px] text-slate-400 font-mono", children: "Dixon Chennai Plant" })
-          ] }),
-          /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500", children: "Hardware operational states alongside software seat allocations" })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 gap-2 my-auto py-2", children: [
-          /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center", children: [
-            /* @__PURE__ */ jsx("div", { className: "text-[11px] font-semibold text-slate-600 mb-1", children: "Hardware Status" }),
-            /* @__PURE__ */ jsx("div", { className: "w-28 h-28 relative", children: /* @__PURE__ */ jsx(ResponsiveContainer, { width: "100%", height: "100%", children: /* @__PURE__ */ jsxs(PieChart, { children: [
-              /* @__PURE__ */ jsx(
-                Pie,
-                {
-                  data: hwCharts?.byStatus || [],
-                  innerRadius: 30,
-                  outerRadius: 45,
-                  paddingAngle: 3,
-                  dataKey: "value",
-                  children: (hwCharts?.byStatus || []).map((entry, index) => /* @__PURE__ */ jsx(Cell, { fill: STATUS_COLORS[entry.name] || "#94a3b8" }, `hw-cell-${index}`))
-                }
-              ),
-              /* @__PURE__ */ jsx(
-                Tooltip,
-                {
-                  contentStyle: {
-                    backgroundColor: "#ffffff",
-                    borderRadius: "6px",
-                    fontSize: "11px"
-                  }
-                }
-              )
-            ] }) }) }),
-            /* @__PURE__ */ jsxs("span", { className: "text-[11px] text-slate-500 font-mono mt-1", children: [
-              hwStats?.totalAssets || 0,
-              " Assets"
-            ] })
-          ] }),
-          /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center", children: [
-            /* @__PURE__ */ jsx("div", { className: "text-[11px] font-semibold text-slate-600 mb-1", children: "License Capacity" }),
-            /* @__PURE__ */ jsx("div", { className: "w-28 h-28 relative", children: /* @__PURE__ */ jsx(ResponsiveContainer, { width: "100%", height: "100%", children: /* @__PURE__ */ jsxs(PieChart, { children: [
-              /* @__PURE__ */ jsxs(
-                Pie,
-                {
-                  data: [
-                    { name: "Assigned", value: licenseSummary.assigned_licenses || 0 },
-                    { name: "Available", value: licenseSummary.available_licenses || 0 },
-                    { name: "Expired", value: licenseSummary.expired_licenses || 0 }
-                  ],
-                  innerRadius: 30,
-                  outerRadius: 45,
-                  paddingAngle: 3,
-                  dataKey: "value",
-                  children: [
-                    /* @__PURE__ */ jsx(Cell, { fill: "#2563eb" }),
-                    /* @__PURE__ */ jsx(Cell, { fill: "#16a34a" }),
-                    /* @__PURE__ */ jsx(Cell, { fill: "#dc2626" })
-                  ]
-                }
-              ),
-              /* @__PURE__ */ jsx(
-                Tooltip,
-                {
-                  contentStyle: {
-                    backgroundColor: "#ffffff",
-                    borderRadius: "6px",
-                    fontSize: "11px"
-                  }
-                }
-              )
-            ] }) }) }),
-            /* @__PURE__ */ jsxs("span", { className: "text-[11px] text-slate-500 font-mono mt-1", children: [
-              licenseSummary.total_purchased || 0,
-              " Total Seats"
-            ] })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 text-[11px]", children: [
-          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 text-slate-600", children: [
-            /* @__PURE__ */ jsx("span", { className: "w-2 h-2 rounded-full bg-emerald-500 shrink-0" }),
-            /* @__PURE__ */ jsx("span", { className: "truncate", children: "In Stock:" }),
-            /* @__PURE__ */ jsx("span", { className: "font-bold text-slate-900 ml-auto", children: hwStats?.availableAssets || 0 })
-          ] }),
-          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 text-slate-600", children: [
-            /* @__PURE__ */ jsx("span", { className: "w-2 h-2 rounded-full bg-blue-600 shrink-0" }),
-            /* @__PURE__ */ jsx("span", { className: "truncate", children: "Active Lic:" }),
-            /* @__PURE__ */ jsx("span", { className: "font-bold text-slate-900 ml-auto", children: licenseSummary.assigned_licenses || 0 })
-          ] }),
-          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 text-slate-600", children: [
-            /* @__PURE__ */ jsx("span", { className: "w-2 h-2 rounded-full bg-amber-500 shrink-0" }),
-            /* @__PURE__ */ jsx("span", { className: "truncate", children: "Repairs:" }),
-            /* @__PURE__ */ jsx("span", { className: "font-bold text-slate-900 ml-auto", children: hwStats?.underMaintenanceAssets || 0 })
-          ] })
-        ] })
-      ] })
-    ] }),
-    /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 lg:grid-cols-12 gap-6", children: [
-      /* @__PURE__ */ jsxs("div", { className: "lg:col-span-6 bg-white p-5 rounded-xl border border-slate-200 shadow-xs", children: [
-        /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between mb-4", children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("h2", { className: "text-sm font-bold text-slate-900", children: "Chennai Plant Asset & License Distribution" }),
-            /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500", children: "Chennai Plant hardware count vs software seat allocation" })
-          ] }),
-          /* @__PURE__ */ jsx(Building, { className: "w-4 h-4 text-slate-400" })
-        ] }),
-        /* @__PURE__ */ jsx("div", { className: "h-60", children: /* @__PURE__ */ jsx(ResponsiveContainer, { width: "100%", height: "100%", children: /* @__PURE__ */ jsxs(BarChart, { data: plantCombinedData, margin: { top: 10, right: 10, left: -20, bottom: 10 }, children: [
-          /* @__PURE__ */ jsx(CartesianGrid, { strokeDasharray: "3 3", vertical: false, stroke: "#f1f5f9" }),
-          /* @__PURE__ */ jsx(XAxis, { dataKey: "code", tick: { fontSize: 11, fill: "#64748b" } }),
-          /* @__PURE__ */ jsx(YAxis, { tick: { fontSize: 11, fill: "#64748b" } }),
-          /* @__PURE__ */ jsx(
-            Tooltip,
-            {
-              contentStyle: {
-                backgroundColor: "#ffffff",
-                borderRadius: "8px",
-                border: "1px solid #e2e8f0",
-                fontSize: "12px"
-              }
-            }
-          ),
-          /* @__PURE__ */ jsx(
-            Legend,
-            {
-              verticalAlign: "top",
-              align: "right",
-              wrapperStyle: { fontSize: "11px", paddingBottom: "6px" }
-            }
-          ),
-          /* @__PURE__ */ jsx(Bar, { dataKey: "hardware", name: "Hardware Assets", fill: "#4f46e5", radius: [4, 4, 0, 0] }),
-          /* @__PURE__ */ jsx(Bar, { dataKey: "softwareSeats", name: "Software Seats", fill: "#0ea5e9", radius: [4, 4, 0, 0] })
-        ] }) }) })
-      ] }),
-      /* @__PURE__ */ jsxs("div", { className: "lg:col-span-6 bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between", children: [
+    /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 gap-6", children: [
+      /* @__PURE__ */ jsxs("div", { className: "bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between", children: [
         /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between mb-2", children: [
           /* @__PURE__ */ jsxs("div", { children: [
             /* @__PURE__ */ jsx("h2", { className: "text-sm font-bold text-slate-900", children: "Top Enterprise Software by Seat Utilization" }),
@@ -750,7 +477,9 @@ jsxs("button", {
               /* @__PURE__ */ jsxs("span", { className: "text-[11px] text-slate-400", children: [
                 tkt.plant_name,
                 " \xB7 Priority: ",
-                tkt.priority
+                tkt.priority,
+                " \xB7 Approval: ",
+                tkt.approval_status === "Pending" ? "Pending Approval" : tkt.approval_status
               ] })
             ] })
           },
