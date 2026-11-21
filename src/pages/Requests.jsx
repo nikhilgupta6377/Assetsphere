@@ -11,13 +11,12 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { StatusBadge } from "../components/StatusBadge.jsx";
 const Requests = ({ onNavigate }) => {
-  const { user, selectedPlant } = useAuth();
+  const { user } = useAuth();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [availabilitySummary, setAvailabilitySummary] = useState(null);
-  const [plants, setPlants] = useState([]);
   const [categories, setCategories] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -31,7 +30,6 @@ const Requests = ({ onNavigate }) => {
   const [rejectionRemarks, setRejectionRemarks] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
-  const [formPlantId, setFormPlantId] = useState("");
   const [formCategoryId, setFormCategoryId] = useState("");
   const [formPurpose, setFormPurpose] = useState("");
   const [formPriority, setFormPriority] = useState("Medium");
@@ -45,12 +43,11 @@ const Requests = ({ onNavigate }) => {
     setLoading(true);
     try {
       const params = {};
-      if (selectedPlant !== "all") params.plant_id = selectedPlant;
       if (statusFilter !== "all") params.status = statusFilter;
       if (priorityFilter !== "all") params.priority = priorityFilter;
       const [reqRes, sumRes] = await Promise.all([
         api.getRequests(params),
-        api.getAvailabilitySummary(selectedPlant !== "all" ? selectedPlant : void 0)
+        api.getAvailabilitySummary()
       ]);
       setRequests(reqRes.requests || []);
       setAvailabilitySummary(sumRes.summary);
@@ -62,17 +59,14 @@ const Requests = ({ onNavigate }) => {
   };
   const loadMetadata = async () => {
     try {
-      const [pRes, cRes, dRes, eRes] = await Promise.all([
-        api.getPlants(),
+      const [cRes, dRes, eRes] = await Promise.all([
         api.getCategories(),
         api.getDepartments(),
         api.getEmployees()
       ]);
-      setPlants(pRes.plants || []);
       setCategories(cRes.categories || []);
       setDepartments(dRes.departments || []);
       setEmployees(eRes.employees || []);
-      if (pRes.plants?.length > 0) setFormPlantId(user?.plant_id || pRes.plants[0].id);
       if (cRes.categories?.length > 0) setFormCategoryId(cRes.categories[0].id);
     } catch (err) {
       console.error(err);
@@ -83,14 +77,14 @@ const Requests = ({ onNavigate }) => {
   }, []);
   useEffect(() => {
     loadRequests();
-  }, [statusFilter, priorityFilter, selectedPlant]);
+  }, [statusFilter, priorityFilter]);
   const handleCreateRequest = async (e) => {
     e.preventDefault();
     setActionLoading(true);
     setActionError(null);
     try {
       await api.createRequest({
-        plant_id: formPlantId,
+        plant_id: "plant-chennai",
         category_id: formCategoryId,
         purpose: formPurpose,
         priority: formPriority,
@@ -495,20 +489,7 @@ const Requests = ({ onNavigate }) => {
       /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Create an IT or Infrastructure hardware requisition ticket." }),
       actionError && /* @__PURE__ */ jsx("div", { className: "mt-3 p-2.5 rounded bg-rose-50 border border-rose-200 text-xs text-rose-700", children: actionError }),
       /* @__PURE__ */ jsxs("form", { onSubmit: handleCreateRequest, className: "mt-4 space-y-3", children: [
-        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 gap-3", children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Plant Location *" }),
-            /* @__PURE__ */ jsx(
-              "select",
-              {
-                required: true,
-                value: formPlantId,
-                onChange: (e) => setFormPlantId(e.target.value),
-                className: "w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900",
-                children: plants.map((p) => /* @__PURE__ */ jsx("option", { value: p.id, children: p.name }, p.id))
-              }
-            )
-          ] }),
+        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 gap-3", children: [
           /* @__PURE__ */ jsxs("div", { children: [
             /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Asset Category *" }),
             /* @__PURE__ */ jsx(

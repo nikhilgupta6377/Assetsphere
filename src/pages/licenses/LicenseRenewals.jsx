@@ -8,7 +8,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { api } from "../../services/api.js";
 const LicenseRenewals = ({ onNavigate }) => {
-  const { selectedPlant, user } = useAuth();
+  const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("30days");
@@ -30,8 +30,7 @@ const LicenseRenewals = ({ onNavigate }) => {
     try {
       const [res, vendorRes] = await Promise.all([
         api.getLicenseRenewals({
-          filter,
-          ...selectedPlant !== "all" ? { plant_id: selectedPlant } : {}
+          filter
         }),
         api.getVendors()
       ]);
@@ -45,7 +44,7 @@ const LicenseRenewals = ({ onNavigate }) => {
   };
   useEffect(() => {
     loadData();
-  }, [selectedPlant, filter]);
+  }, [filter]);
   const handleOpenRenew = (lic) => {
     setSelectedLicense(lic);
     const currentExp = lic.expiry_date ? new Date(lic.expiry_date) : /* @__PURE__ */ new Date();
@@ -77,12 +76,12 @@ const LicenseRenewals = ({ onNavigate }) => {
       setSubmitting(false);
     }
   };
-  const handleMarkPending = async (id) => {
+  const handleReviewApproval = async (id, decision) => {
     try {
-      await api.markRenewalPending(id);
-      loadData();
+      await api.reviewLicenseRenewalApproval(id, { decision, remarks: "" });
+      await loadData();
     } catch (err) {
-      alert(err.message || "Operation failed");
+      alert(err.message || "Failed to review renewal approval");
     }
   };
   return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
@@ -171,6 +170,8 @@ const LicenseRenewals = ({ onNavigate }) => {
       /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-slate-100", children: loading ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 9, className: "py-8 text-center text-slate-400", children: "Loading renewal schedule..." }) }) : items.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 9, className: "py-8 text-center text-slate-400", children: "No software licenses found matching this filter window." }) }) : items.map((lic) => {
         const days = lic.days_remaining;
         const isExpired = days < 0;
+        const requiresApproval = days >= 0 && days <= 30;
+        const isRenewalApproved = lic.renewal_approval?.status === "Approved";
         return /* @__PURE__ */ jsxs("tr", { className: "hover:bg-slate-50/60 transition-colors", children: [
           /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 font-mono font-bold text-indigo-700 whitespace-nowrap", children: lic.license_code }),
           /* @__PURE__ */ jsxs("td", { className: "py-2.5 px-3", children: [
@@ -193,18 +194,16 @@ const LicenseRenewals = ({ onNavigate }) => {
           ] }),
           /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 whitespace-nowrap", children: /* @__PURE__ */ jsx("span", { className: `px-2 py-0.5 rounded text-[10px] font-bold ${lic.status === "Active" ? "bg-emerald-50 text-emerald-700" : lic.status === "Expiring Soon" ? "bg-amber-50 text-amber-700" : lic.status === "Expired" ? "bg-rose-50 text-rose-700" : "bg-orange-50 text-orange-700"}`, children: lic.status }) }),
           /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 text-right whitespace-nowrap", children: ["Super Admin", "IT Administrator", "IT Manager"].includes(user?.role || "") && /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-end gap-1.5", children: [
-            lic.status !== "Renewal Pending" && /* @__PURE__ */ jsx(
-              "button",
-              {
-                onClick: () => handleMarkPending(lic.id),
-                className: "px-2 py-1 text-[11px] rounded font-medium border border-slate-300 text-slate-700 hover:bg-slate-100",
-                children: "Mark Pending"
-              }
-            ),
+            requiresApproval && !isRenewalApproved && /* @__PURE__ */ jsx("span", { className: "text-[10px] font-semibold text-amber-700", children: lic.renewal_approval?.status || "Approval Required" }),
+            lic.renewal_approval?.status === "Pending" && ["Super Admin", "IT Administrator"].includes(user?.role || "") && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1", children: [
+              /* @__PURE__ */ jsx("button", { onClick: () => handleReviewApproval(lic.renewal_approval.id, "Approved"), className: "px-2 py-1 text-[11px] rounded font-medium bg-emerald-600 text-white hover:bg-emerald-700", children: "Approve" }),
+              /* @__PURE__ */ jsx("button", { onClick: () => handleReviewApproval(lic.renewal_approval.id, "Rejected"), className: "px-2 py-1 text-[11px] rounded font-medium border border-rose-300 text-rose-700 hover:bg-rose-50", children: "Reject" })
+            ] }),
             /* @__PURE__ */ jsxs(
               "button",
               {
                 onClick: () => handleOpenRenew(lic),
+                disabled: requiresApproval && !isRenewalApproved,
                 className: "px-2.5 py-1 text-[11px] rounded font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-2xs flex items-center gap-1",
                 children: [
                   /* @__PURE__ */ jsx(RefreshCw, { className: "w-3 h-3" }),

@@ -15,7 +15,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { api } from "../../services/api.js";
 const LicenseInventory = ({ onNavigate }) => {
-  const { selectedPlant, user } = useAuth();
+  const { user } = useAuth();
   const [licenses, setLicenses] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -24,7 +24,6 @@ const LicenseInventory = ({ onNavigate }) => {
   const [statusFilter, setStatusFilter] = useState("all");
   const [modelFilter, setModelFilter] = useState("all");
   const [categories, setCategories] = useState([]);
-  const [plants, setPlants] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [vendors, setVendors] = useState([]);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -52,7 +51,6 @@ const LicenseInventory = ({ onNavigate }) => {
     vendor_name: "",
     invoice_number: "",
     po_number: "",
-    plant_id: "",
     department_id: "",
     cost_center: "",
     status: "Active"
@@ -63,22 +61,19 @@ const LicenseInventory = ({ onNavigate }) => {
     setLoading(true);
     try {
       const params = {};
-      if (selectedPlant !== "all") params.plant_id = selectedPlant;
       if (categoryFilter !== "all") params.category_id = categoryFilter;
       if (statusFilter !== "all") params.status = statusFilter;
       if (modelFilter !== "all") params.license_model = modelFilter;
       if (search.trim()) params.search = search.trim();
-      const [licRes, catRes, plantRes, deptRes, vendorRes] = await Promise.all([
+      const [licRes, catRes, deptRes, vendorRes] = await Promise.all([
         api.getLicenses(params),
         api.getSoftwareCategories(),
-        api.getPlants(),
         api.getDepartments(),
         api.getVendors()
       ]);
       setLicenses(licRes.licenses || []);
       setTotal(licRes.total || 0);
       setCategories(catRes.categories || []);
-      setPlants(plantRes.plants || []);
       setDepartments(deptRes.departments || []);
       setVendors(vendorRes.vendors || []);
     } catch (err) {
@@ -89,7 +84,7 @@ const LicenseInventory = ({ onNavigate }) => {
   };
   useEffect(() => {
     loadData();
-  }, [selectedPlant, categoryFilter, statusFilter, modelFilter, search]);
+  }, [categoryFilter, statusFilter, modelFilter, search]);
   const handleOpenAdd = () => {
     setEditingLicense(null);
     setFormData({
@@ -111,7 +106,6 @@ const LicenseInventory = ({ onNavigate }) => {
       vendor_name: vendors[0]?.name || "",
       invoice_number: "",
       po_number: "",
-      plant_id: selectedPlant !== "all" ? selectedPlant : plants[0]?.id || "",
       department_id: departments[0]?.id || "",
       cost_center: "CC-IT-CORP-01",
       status: "Active"
@@ -141,7 +135,6 @@ const LicenseInventory = ({ onNavigate }) => {
       vendor_name: lic.vendor_name || "",
       invoice_number: lic.invoice_number || "",
       po_number: lic.po_number || "",
-      plant_id: lic.plant_id,
       department_id: lic.department_id || "",
       cost_center: lic.cost_center || "",
       status: lic.status
@@ -205,8 +198,7 @@ const LicenseInventory = ({ onNavigate }) => {
     }
   };
   const exportExcel = () => {
-    const url = `/api/licenses/reports/export/excel${selectedPlant !== "all" ? `?plant_id=${selectedPlant}` : ""}`;
-    window.open(url, "_blank");
+    window.open("/api/licenses/reports/export/excel", "_blank");
   };
   return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
@@ -593,19 +585,7 @@ const LicenseInventory = ({ onNavigate }) => {
         ] }),
         /* @__PURE__ */ jsxs("div", { className: "space-y-3 pt-2 border-t border-slate-100", children: [
           /* @__PURE__ */ jsx("span", { className: "text-[11px] font-bold uppercase tracking-wider text-indigo-700 block", children: "3. Organization & Procurement" }),
-          /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3", children: [
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "Plant Allocation *" }),
-              /* @__PURE__ */ jsx(
-                "select",
-                {
-                  value: formData.plant_id,
-                  onChange: (e) => setFormData({ ...formData, plant_id: e.target.value }),
-                  className: "w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-900 bg-white",
-                  children: plants.map((p) => /* @__PURE__ */ jsx("option", { value: p.id, children: p.name }, p.id))
-                }
-              )
-            ] }),
+          /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3", children: [
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "Department" }),
               /* @__PURE__ */ jsxs(

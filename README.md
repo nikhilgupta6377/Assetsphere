@@ -4,11 +4,13 @@
 
 The demonstration environment is configured for **Dixon Technologies' Chennai Plant**. Backend authorization and data access are restricted to Chennai; existing records assigned to other plants remain in the database but are unavailable through the application.
 
-## Backend migration status
+## Application Configuration
 
 The ASP.NET Core 8 API in `AssetSphere.API` is the backend started by the project scripts. It uses Entity Framework Core with Microsoft SQL Server and serves the API consumed by the React frontend. On startup, it applies the included initial migration to a new database; when the existing `AssetSphere_Chennai` database already has its `plants` table, it preserves that schema and seeds any missing Chennai catalog/demo records. The application uses SQL Server as its only database.
 
 The Development configuration connects to the local SQL Server database using Windows Authentication. To use a different instance or authentication method, set `ConnectionStrings:DefaultConnection` with .NET user-secrets or the `ConnectionStrings__DefaultConnection` environment variable. Configure a JWT signing secret of at least 32 bytes with .NET user-secrets (`dotnet user-secrets set "Jwt:Key" "<local-secret>"`). `npm run dev` starts both the .NET API and Vite; Vite proxies `/api` requests to `http://localhost:5000`.
+
+For license-renewal approval emails, configure the existing SMTP settings (`Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password`, and `Smtp:FromEmail`) through .NET user-secrets or environment variables such as `Smtp__Host`. Approval requests and in-app notifications are still created if email delivery fails; failed deliveries are logged and retried.
 
 ## Dynamic technical specifications
 
@@ -47,21 +49,25 @@ AssetSphere uses a full-stack, enterprise-ready client-server architecture:
 
 ---
 
-## 2. Demo User Credentials & Role-Based Access Control (RBAC)
+## 2. Demo User Roles & Role-Based Access Control (RBAC)
 
-The system includes 3 Chennai-authorized demo accounts with single-click logins on the sign-in screen:
+The system seeds 7 Chennai-authorized demo roles for local development:
 
-| Role | Email | Password | Primary Capabilities |
-| :--- | :--- | :--- | :--- |
-| **Super Admin** | `admin@dixon.demo` | `admin123` | Chennai Plant administration, master settings, and audit logs. |
-| **IT Administrator** | `it.admin@dixon.demo` | `itadmin123` | Chennai Plant asset lifecycle management, allocations, returns, and configurations. |
-| **Auditor** | `auditor@dixon.demo` | `auditor123` | Chennai Plant physical inventory audits and discrepancy reporting. |
+| Role | Primary Capabilities |
+| :--- | :--- |
+| **Super Admin** | Chennai Plant administration, master settings, and audit logs. |
+| **IT Administrator** | Chennai Plant asset lifecycle management, allocations, returns, and configurations. |
+| **IT Manager** | Maintenance, procurement, and operational approvals. |
+| **IT Engineer** | Asset assignments, maintenance, and technical operations. |
+| **Store Manager** | Inventory, procurement, and asset custody. |
+| **Employee** | Employee asset custody and software license access. |
+| **Approver** | Physical verification and discrepancy reports for Chennai Plant. |
 
 ---
 
 ## 3. Chennai Plant Scope
 
-The application exposes only the Chennai Plant (`plant-chennai`). Plant switching and inter-plant transfers are disabled. Non-Chennai users cannot sign in, and API queries and record references are restricted to Chennai.
+The application exposes only the Chennai Plant (`plant-chennai`). Plant switching and asset transfer workflows are unavailable. Non-Chennai users cannot sign in, and API queries and record references are restricted to Chennai.
 
 ---
 
@@ -98,7 +104,7 @@ The application exposes only the Chennai Plant (`plant-chennai`). Plant switchin
 
 ### 4.5 Chennai-Only Operations
 - Plant scope is fixed to Chennai across navigation, forms, reports, and backend API requests.
-- Inter-plant transfer operations are disabled.
+- Asset transfer workflows are not exposed in this Chennai-only edition.
 
 ### 4.6 Procurement & Bulk Asset Creation
 - **Purchase Order Tracking**: Record vendor POs, unit costs, and delivery expectations.
@@ -113,7 +119,7 @@ The application exposes only the Chennai Plant (`plant-chennai`). Plant switchin
 - **License Inventory**: Complete software registry supporting 6 license models (*Per User*, *Per Device*, *Per Seat*, *Volume*, *Subscription*, *Perpetual*), masked license keys with RBAC-protected reveal, capacity progress indicators, vendor invoicing, and detailed dossiers.
 - **Software Categories**: Predefined enterprise categories (Operating Systems, Office & Productivity, Antivirus & Security, Development Tools, Database Software, Design & Engineering, Cloud & SaaS, ERP & Business Applications) with custom category creation.
 - **Seat Assignment & Custody**: Atomic assignment to employees and/or hardware devices with real-time seat availability validation, automatic seat count synchronization, reassignment, and release workflows.
-- **Expiry & Renewal Workflow**: Proactive expiration tracking (Expired, 7d, 15d, 30d, 60d), renewal authorization dialog recording updated expiry, cost, PO, and invoice numbers while maintaining immutable renewal history.
+- **Expiry & Renewal Workflow**: Proactive expiration tracking (Expired, 7d, 15d, 30d, 60d). Within 30 days of expiry, a scheduled process creates one approval request per license expiry cycle and notifies all Chennai IT Administrators in-app and by email; renewal execution is blocked until an administrator approves it. Approved renewals record the new expiry, cost, PO, and invoice while maintaining renewal history.
 - **Automated Compliance Engine**: Scans for over-assigned seats, expired licenses in active use, idle capacity, and licenses assigned to inactive employees with one-click remediation.
 - **Software Requisition Portal**: Self-service portal for employees to submit software license requests with priority and business justification, manager approval/rejection, and one-click seat allocation.
 - **Hardware & Staff Integration**: Real-time "Software Licenses" tab on hardware asset details (`AssetDetail.jsx`), employee software license custody modal (`Employees.jsx`), and full global search integration (`⌘K`).
@@ -140,7 +146,6 @@ The application exposes only the Chennai Plant (`plant-chennai`). Plant switchin
 ### Authentication & Users
 - `POST /api/auth/login` — Authenticate and obtain JWT token
 - `GET /api/auth/me` — Retrieve active user profile
-- `GET /api/auth/demo-users` — List quick-switch demo personas
 
 ### Inventory & Lifecycle
 - `GET /api/assets` — Filtered asset inventory list with pagination
@@ -190,8 +195,8 @@ The application exposes only the Chennai Plant (`plant-chennai`). Plant switchin
 - `POST /api/licenses/assignments/:id/release` — Release seat back to inventory with condition notes
 - `POST /api/licenses/assignments/:id/reassign` — Reassign active license seat to another employee/device
 - `GET /api/licenses/renewals/list` — Categorized expiry windows (Expired, 7d, 15d, 30d, 60d)
-- `POST /api/licenses/:id/renew` — Execute renewal, record new expiry and costs, save renewal history
-- `POST /api/licenses/:id/mark-renewal-pending` — Flag license as renewal pending
+- `PUT /api/licenses/renewals/approvals/:approvalId/review` — IT Administrator approval or rejection of an expiring license renewal
+- `POST /api/licenses/:id/renew` — Execute renewal after approval when the current expiry is within 30 days; record new expiry and costs
 - `GET /api/licenses/compliance/audit` — Automated compliance scanner and findings ledger
 - `GET /api/licenses/requests/list` — Software license requests list
 - `POST /api/licenses/requests` — Submit software license requisition

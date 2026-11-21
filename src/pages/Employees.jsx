@@ -4,7 +4,7 @@ import { Search, Mail, Building, Briefcase, KeyRound, X, Plus } from "lucide-rea
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 const Employees = ({ onNavigate }) => {
-  const { selectedPlant, hasRole } = useAuth();
+  const { hasRole } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -24,8 +24,8 @@ const Employees = ({ onNavigate }) => {
   });
   useEffect(() => {
     setLoading(true);
-    api.getEmployees(selectedPlant !== "all" ? selectedPlant : void 0).then((res) => setEmployees(res.employees || [])).catch(console.error).finally(() => setLoading(false));
-  }, [selectedPlant]);
+    api.getEmployees().then((res) => setEmployees(res.employees || [])).catch(console.error).finally(() => setLoading(false));
+  }, []);
   const handleSelectEmployee = async (emp) => {
     setSelectedEmp(emp);
     setLoadingLicenses(true);

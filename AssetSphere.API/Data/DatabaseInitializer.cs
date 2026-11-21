@@ -118,6 +118,35 @@ public static class DatabaseInitializer
             """,
             cancellationToken);
 
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF OBJECT_ID(N'dbo.license_renewal_approval_requests', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.license_renewal_approval_requests
+                (
+                    id nvarchar(80) NOT NULL CONSTRAINT PK_license_renewal_approval_requests PRIMARY KEY,
+                    license_id nvarchar(80) NOT NULL,
+                    expiry_date date NOT NULL,
+                    status nvarchar(20) NOT NULL CONSTRAINT DF_license_renewal_approval_requests_status DEFAULT ('Pending'),
+                    requested_at datetime2 NOT NULL,
+                    decision_by_user_id nvarchar(50) NULL,
+                    decided_at datetime2 NULL,
+                    decision_remarks nvarchar(1000) NULL,
+                    email_sent_at datetime2 NULL,
+                    email_sent_to nvarchar(max) NULL,
+                    email_error nvarchar(1000) NULL,
+                    CONSTRAINT UQ_license_renewal_approval_expiry UNIQUE (license_id, expiry_date),
+                    CONSTRAINT FK_license_renewal_approval_license FOREIGN KEY (license_id)
+                        REFERENCES dbo.software_licenses (id),
+                    CONSTRAINT FK_license_renewal_approval_decision_user FOREIGN KEY (decision_by_user_id)
+                        REFERENCES dbo.users (id)
+                );
+                CREATE INDEX idx_license_renewal_approval_status
+                    ON dbo.license_renewal_approval_requests (status);
+            END
+            """,
+            cancellationToken);
+
         await MigrateLegacySpecificationValuesAsync(db, cancellationToken);
 
         if (!await db.Plants.AnyAsync(plant => plant.Id == "plant-chennai", cancellationToken))
@@ -169,6 +198,54 @@ public static class DatabaseInitializer
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("itadmin123"),
                     FullName = "Vikramaditya Rao",
                     Role = "IT Administrator",
+                    PlantId = "plant-chennai",
+                    DepartmentId = "dept-it-che",
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                },
+                new User
+                {
+                    Id = "usr-itmanager",
+                    Email = "it.manager@dixon.demo",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("itmanager123"),
+                    FullName = "Aarav Menon",
+                    Role = "IT Manager",
+                    PlantId = "plant-chennai",
+                    DepartmentId = "dept-it-che",
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                },
+                new User
+                {
+                    Id = "usr-itengineer",
+                    Email = "it.engineer@dixon.demo",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("itengineer123"),
+                    FullName = "Karthik Iyer",
+                    Role = "IT Engineer",
+                    PlantId = "plant-chennai",
+                    DepartmentId = "dept-it-che",
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                },
+                new User
+                {
+                    Id = "usr-storemanager",
+                    Email = "store.manager@dixon.demo",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("storemanager123"),
+                    FullName = "Madhav Krishnan",
+                    Role = "Store Manager",
+                    PlantId = "plant-chennai",
+                    DepartmentId = "dept-it-che",
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                },
+                new User
+                {
+                    Id = "usr-employee",
+                    Email = "rahul.sharma@dixon.demo",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("employee123"),
+                    FullName = "Rahul Sharma",
+                    Role = "Employee",
                     PlantId = "plant-chennai",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,

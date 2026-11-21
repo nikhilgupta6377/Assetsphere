@@ -4486,11 +4486,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\HP\\Downloads\\assetsphere (2)\\AssetSphere.API\\AssetSphere.API.csproj",
+      "projectUniqueName": "C:\\Users\\HP\\OneDrive\\Desktop\\assest management\\Asset-Management-System\\AssetSphere.API\\AssetSphere.API.csproj",
       "projectName": "AssetSphere.API",
-      "projectPath": "C:\\Users\\HP\\Downloads\\assetsphere (2)\\AssetSphere.API\\AssetSphere.API.csproj",
+      "projectPath": "C:\\Users\\HP\\OneDrive\\Desktop\\assest management\\Asset-Management-System\\AssetSphere.API\\AssetSphere.API.csproj",
       "packagesPath": "C:\\Users\\HP\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\HP\\Downloads\\assetsphere (2)\\AssetSphere.API\\obj\\",
+      "outputPath": "C:\\Users\\HP\\OneDrive\\Desktop\\assest management\\Asset-Management-System\\AssetSphere.API\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
         "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

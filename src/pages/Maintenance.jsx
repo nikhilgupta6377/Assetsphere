@@ -8,11 +8,12 @@ import {
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { StatusBadge } from "../components/StatusBadge.jsx";
-const Maintenance = ({ onNavigate }) => {
-  const { user, selectedPlant } = useAuth();
+const activeTicketStatuses = new Set(["Open", "In Progress", "Waiting for Parts", "Waiting for Vendor"]);
+const Maintenance = ({ onNavigate, initialStatusFilter = "all" }) => {
+  const { user } = useAuth();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
   const [approvalFilter, setApprovalFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -39,8 +40,7 @@ const Maintenance = ({ onNavigate }) => {
     setLoading(true);
     try {
       const params = {};
-      if (selectedPlant !== "all") params.plant_id = selectedPlant;
-      if (statusFilter !== "all") params.status = statusFilter;
+      if (statusFilter !== "all" && statusFilter !== "active") params.status = statusFilter;
       if (approvalFilter !== "all") params.approval_status = approvalFilter;
       if (priorityFilter !== "all") params.priority = priorityFilter;
       const res = await api.getMaintenanceTickets(params);
@@ -67,7 +67,7 @@ const Maintenance = ({ onNavigate }) => {
   useEffect(() => {
     loadTickets();
     loadMetadata();
-  }, [statusFilter, approvalFilter, priorityFilter, selectedPlant]);
+  }, [statusFilter, approvalFilter, priorityFilter]);
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (!createAssetId || !createDesc) return;
@@ -128,6 +128,7 @@ const Maintenance = ({ onNavigate }) => {
     }
   };
   const filtered = tickets.filter((tkt) => {
+    if (statusFilter === "active" && !activeTicketStatuses.has(tkt.status)) return false;
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return tkt.ticket_number.toLowerCase().includes(q) || tkt.asset_number?.toLowerCase().includes(q) || tkt.problem_description.toLowerCase().includes(q) || tkt.assigned_technician_name?.toLowerCase().includes(q);
@@ -162,6 +163,7 @@ const Maintenance = ({ onNavigate }) => {
               className: "px-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-white text-slate-700",
               children: [
                 /* @__PURE__ */ jsx("option", { value: "all", children: "All Statuses" }),
+                /* @__PURE__ */ jsx("option", { value: "active", children: "Under Maintenance (Active Tickets)" }),
                 /* @__PURE__ */ jsx("option", { value: "Open", children: "Open" }),
                 /* @__PURE__ */ jsx("option", { value: "In Progress", children: "In Progress" }),
                 /* @__PURE__ */ jsx("option", { value: "Waiting for Parts", children: "Waiting for Parts" }),

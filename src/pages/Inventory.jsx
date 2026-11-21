@@ -20,7 +20,7 @@ import { StatusBadge, ConditionBadge } from "../components/StatusBadge.jsx";
 import { PrintLabelModal } from "../components/PrintLabelModal.jsx";
 import { TechnicalSpecificationCategoryFields } from "../components/TechnicalSpecificationCategoryFields.jsx";
 const Inventory = ({ onNavigate }) => {
-  const { user, selectedPlant } = useAuth();
+  const { user } = useAuth();
   const [assets, setAssets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -34,7 +34,6 @@ const Inventory = ({ onNavigate }) => {
   const [warrantyFilter, setWarrantyFilter] = useState("all");
   const [sortBy, setSortBy] = useState("created_at");
   const [sortOrder, setSortOrder] = useState("DESC");
-  const [plants, setPlants] = useState([]);
   const [categories, setCategories] = useState([]);
   const [locations, setLocations] = useState([]);
   const [vendors, setVendors] = useState([]);
@@ -50,7 +49,7 @@ const Inventory = ({ onNavigate }) => {
     model: "",
     serial_number: "",
     barcode: "",
-    plant_id: "",
+    plant_id: "plant-chennai",
     location_id: "",
     condition: "New",
     purchase_date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
@@ -63,22 +62,16 @@ const Inventory = ({ onNavigate }) => {
   });
   const loadMetadata = async () => {
     try {
-      const [pRes, cRes, lRes, vRes] = await Promise.all([
-        api.getPlants(),
+      const [cRes, lRes, vRes] = await Promise.all([
         api.getCategories(),
         api.getLocations(),
         api.getVendors()
       ]);
-      setPlants(pRes.plants || []);
       setCategories(cRes.categories || []);
       setLocations(lRes.locations || []);
       setVendors(vRes.vendors || []);
       if (cRes.categories?.length > 0) {
         setFormData((prev) => ({ ...prev, category_id: cRes.categories[0].id }));
-      }
-      if (pRes.plants?.length > 0) {
-        const defaultPlant = user?.plant_id || pRes.plants[0].id;
-        setFormData((prev) => ({ ...prev, plant_id: defaultPlant }));
       }
     } catch (err) {
       console.error(err);
@@ -93,7 +86,6 @@ const Inventory = ({ onNavigate }) => {
         sort_by: sortBy,
         sort_order: sortOrder
       };
-      if (selectedPlant !== "all") params.plant_id = selectedPlant;
       if (categoryFilter !== "all") params.category_id = categoryFilter;
       if (statusFilter !== "all") params.status = statusFilter;
       if (conditionFilter !== "all") params.condition = conditionFilter;
@@ -114,7 +106,7 @@ const Inventory = ({ onNavigate }) => {
   }, []);
   useEffect(() => {
     loadAssets();
-  }, [page, limit, categoryFilter, statusFilter, conditionFilter, warrantyFilter, selectedPlant, sortBy, sortOrder]);
+  }, [page, limit, categoryFilter, statusFilter, conditionFilter, warrantyFilter, sortBy, sortOrder]);
   useEffect(() => {
     const timer = setTimeout(() => {
       setPage(1);
@@ -143,7 +135,7 @@ const Inventory = ({ onNavigate }) => {
         model: "",
         serial_number: "",
         barcode: "",
-        plant_id: user?.plant_id || plants[0]?.id || "",
+        plant_id: "plant-chennai",
         location_id: "",
         condition: "New",
         purchase_date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
@@ -167,7 +159,6 @@ const Inventory = ({ onNavigate }) => {
   const handleExport = (format) => {
     const params = new URLSearchParams({
       format,
-      ...selectedPlant !== "all" ? { plant_id: selectedPlant } : {},
       ...categoryFilter !== "all" ? { category_id: categoryFilter } : {},
       ...statusFilter !== "all" ? { status: statusFilter } : {}
     });
@@ -528,19 +519,6 @@ const Inventory = ({ onNavigate }) => {
             )
           ] }),
           /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Plant Location *" }),
-            /* @__PURE__ */ jsx(
-              "select",
-              {
-                required: true,
-                value: formData.plant_id,
-                onChange: (e) => setFormData({ ...formData, plant_id: e.target.value }),
-                className: "w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900",
-                children: plants.map((p) => /* @__PURE__ */ jsx("option", { value: p.id, children: p.name }, p.id))
-              }
-            )
-          ] }),
-          /* @__PURE__ */ jsxs("div", { children: [
             /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Brand *" }),
             /* @__PURE__ */ jsx(
               "input",
@@ -604,7 +582,7 @@ const Inventory = ({ onNavigate }) => {
                 className: "w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900",
                 children: [
                   /* @__PURE__ */ jsx("option", { value: "", children: "Select location..." }),
-                  locations.filter((l) => !formData.plant_id || l.plant_id === formData.plant_id).map((l) => /* @__PURE__ */ jsxs("option", { value: l.id, children: [
+                  locations.map((l) => /* @__PURE__ */ jsxs("option", { value: l.id, children: [
                     l.building,
                     " - ",
                     l.room,

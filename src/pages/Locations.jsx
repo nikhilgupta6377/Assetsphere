@@ -4,13 +4,11 @@ import { Plus, Building, Search, Server } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 const Locations = () => {
-  const { user, selectedPlant } = useAuth();
+  const { user } = useAuth();
   const [locations, setLocations] = useState([]);
-  const [plants, setPlants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [search, setSearch] = useState("");
-  const [plantId, setPlantId] = useState("");
   const [building, setBuilding] = useState("");
   const [floor, setFloor] = useState("");
   const [room, setRoom] = useState("");
@@ -21,13 +19,8 @@ const Locations = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [lRes, pRes] = await Promise.all([
-        api.getLocations(selectedPlant !== "all" ? selectedPlant : void 0),
-        api.getPlants()
-      ]);
+      const lRes = await api.getLocations();
       setLocations(lRes.locations || []);
-      setPlants(pRes.plants || []);
-      if (pRes.plants?.length > 0) setPlantId(pRes.plants[0].id);
     } catch (err) {
       console.error(err);
     } finally {
@@ -36,14 +29,14 @@ const Locations = () => {
   };
   useEffect(() => {
     loadData();
-  }, [selectedPlant]);
+  }, []);
   const handleCreate = async (e) => {
     e.preventDefault();
-    if (!plantId || !building || !floor || !room) return;
+    if (!building || !floor || !room) return;
     setActionLoading(true);
     try {
       await api.createLocation({
-        plant_id: plantId,
+        plant_id: "plant-chennai",
         building,
         floor,
         room,
@@ -73,7 +66,7 @@ const Locations = () => {
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
       /* @__PURE__ */ jsxs("div", { children: [
         /* @__PURE__ */ jsx("h1", { className: "text-xl font-bold tracking-tight text-slate-900", children: "Physical Facility Locations & Stores" }),
-        /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Hierarchical mapping across manufacturing plants, buildings, floors, server racks, and hardware store bins." })
+        /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Hierarchical mapping of Chennai buildings, floors, server racks, and hardware store bins." })
       ] }),
       canManage && /* @__PURE__ */ jsxs(
         "button",
@@ -135,19 +128,6 @@ const Locations = () => {
       /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-slate-900", children: "Add Facility Location" }),
       /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Register a room, bay, or network server rack." }),
       /* @__PURE__ */ jsxs("form", { onSubmit: handleCreate, className: "mt-4 space-y-3", children: [
-        /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Plant *" }),
-          /* @__PURE__ */ jsx(
-            "select",
-            {
-              required: true,
-              value: plantId,
-              onChange: (e) => setPlantId(e.target.value),
-              className: "w-full p-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900",
-              children: plants.map((p) => /* @__PURE__ */ jsx("option", { value: p.id, children: p.name }, p.id))
-            }
-          )
-        ] }),
         /* @__PURE__ */ jsxs("div", { children: [
           /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Building *" }),
           /* @__PURE__ */ jsx(

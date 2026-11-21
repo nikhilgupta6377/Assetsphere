@@ -10,12 +10,11 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { StatusBadge } from "../components/StatusBadge.jsx";
 const Procurement = ({ onNavigate }) => {
-  const { user, selectedPlant } = useAuth();
+  const { user } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [vendors, setVendors] = useState([]);
-  const [plants, setPlants] = useState([]);
   const [categories, setCategories] = useState([]);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showReceiveModal, setShowReceiveModal] = useState(null);
@@ -23,7 +22,6 @@ const Procurement = ({ onNavigate }) => {
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [poVendorId, setPoVendorId] = useState("");
-  const [poPlantId, setPoPlantId] = useState("");
   const [poDeliveryDate, setPoDeliveryDate] = useState(
     new Date(Date.now() + 14 * 864e5).toISOString().split("T")[0]
   );
@@ -38,7 +36,6 @@ const Procurement = ({ onNavigate }) => {
     setLoading(true);
     try {
       const params = {};
-      if (selectedPlant !== "all") params.plant_id = selectedPlant;
       if (statusFilter !== "all") params.status = statusFilter;
       const res = await api.getPurchaseOrders(params);
       setOrders(res.orders || []);
@@ -50,16 +47,13 @@ const Procurement = ({ onNavigate }) => {
   };
   const loadMetadata = async () => {
     try {
-      const [vRes, pRes, cRes] = await Promise.all([
+      const [vRes, cRes] = await Promise.all([
         api.getVendors(),
-        api.getPlants(),
         api.getCategories()
       ]);
       setVendors(vRes.vendors || []);
-      setPlants(pRes.plants || []);
       setCategories(cRes.categories || []);
       if (vRes.vendors?.length > 0) setPoVendorId(vRes.vendors[0].id);
-      if (pRes.plants?.length > 0) setPoPlantId(user?.plant_id || pRes.plants[0].id);
       if (cRes.categories?.length > 0) {
         setPoItems([{ category_id: cRes.categories[0].id, model_name: "Latitude 7440", quantity: 5, unit_price: 82e3 }]);
       }
@@ -70,7 +64,7 @@ const Procurement = ({ onNavigate }) => {
   useEffect(() => {
     loadOrders();
     loadMetadata();
-  }, [statusFilter, selectedPlant]);
+  }, [statusFilter]);
   const handleCreatePO = async (e) => {
     e.preventDefault();
     setActionLoading(true);
@@ -78,7 +72,7 @@ const Procurement = ({ onNavigate }) => {
     try {
       await api.createPurchaseOrder({
         vendor_id: poVendorId,
-        plant_id: poPlantId,
+        plant_id: "plant-chennai",
         expected_delivery_date: poDeliveryDate,
         notes: poNotes,
         items: poItems
@@ -230,7 +224,7 @@ const Procurement = ({ onNavigate }) => {
       /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-slate-900", children: "Generate Purchase Order" }),
       /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Authorizes hardware acquisition from approved corporate vendors." }),
       /* @__PURE__ */ jsxs("form", { onSubmit: handleCreatePO, className: "mt-4 space-y-4", children: [
-        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 gap-3", children: [
+        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 gap-3", children: [
           /* @__PURE__ */ jsxs("div", { children: [
             /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Vendor *" }),
             /* @__PURE__ */ jsx(
@@ -246,19 +240,6 @@ const Procurement = ({ onNavigate }) => {
                   v.code,
                   ")"
                 ] }, v.id))
-              }
-            )
-          ] }),
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Receiving Plant *" }),
-            /* @__PURE__ */ jsx(
-              "select",
-              {
-                required: true,
-                value: poPlantId,
-                onChange: (e) => setPoPlantId(e.target.value),
-                className: "w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900",
-                children: plants.map((p) => /* @__PURE__ */ jsx("option", { value: p.id, children: p.name }, p.id))
               }
             )
           ] })

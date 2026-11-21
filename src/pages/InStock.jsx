@@ -2,12 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { PackageCheck, Search, RefreshCw, Laptop } from "lucide-react";
 import { api } from "../services/api.js";
-import { useAuth } from "../contexts/AuthContext.jsx";
 import { StatusBadge } from "../components/StatusBadge.jsx";
 
 export default function InStock({ onNavigate }) {
-  const { selectedPlant } = useAuth();
-
   const [assets, setAssets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -26,10 +23,6 @@ export default function InStock({ onNavigate }) {
         sort_order: "ASC"
       };
 
-      if (selectedPlant !== "all") {
-        params.plant_id = selectedPlant;
-      }
-
       const response = await api.getAssets(params);
       setAssets(response.assets || []);
     } catch (err) {
@@ -42,7 +35,7 @@ export default function InStock({ onNavigate }) {
 
   useEffect(() => {
     loadAssets();
-  }, [selectedPlant]);
+  }, []);
 
   const filteredAssets = useMemo(() => {
     const query = search.trim().toLowerCase();

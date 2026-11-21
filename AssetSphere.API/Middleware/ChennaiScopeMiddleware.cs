@@ -19,8 +19,7 @@ public sealed class ChennaiScopeMiddleware(RequestDelegate next)
                  query.Key.EndsWith("_plant_id", StringComparison.OrdinalIgnoreCase)) &&
                 query.Value.Any(value =>
                     !string.IsNullOrWhiteSpace(value) &&
-                    !value.Equals(PlantScope.PlantId, StringComparison.OrdinalIgnoreCase) &&
-                    !value.Equals("all", StringComparison.OrdinalIgnoreCase)))
+                    !value.Equals(PlantScope.PlantId, StringComparison.OrdinalIgnoreCase)))
             {
                 await WriteForbiddenAsync(context);
                 return;
@@ -65,8 +64,7 @@ public sealed class ChennaiScopeMiddleware(RequestDelegate next)
                     {
                         var value = property.Value.GetString();
                         if (!string.IsNullOrWhiteSpace(value) &&
-                            !value.Equals(PlantScope.PlantId, StringComparison.OrdinalIgnoreCase) &&
-                            !value.Equals("all", StringComparison.OrdinalIgnoreCase))
+                            !value.Equals(PlantScope.PlantId, StringComparison.OrdinalIgnoreCase))
                         {
                             return true;
                         }

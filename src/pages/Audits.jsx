@@ -8,14 +8,12 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { StatusBadge, ConditionBadge } from "../components/StatusBadge.jsx";
 const Audits = ({ onNavigate }) => {
-  const { user, selectedPlant } = useAuth();
+  const { user } = useAuth();
   const [sessions, setSessions] = useState([]);
   const [activeSession, setActiveSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showNewModal, setShowNewModal] = useState(false);
   const [auditTitle, setAuditTitle] = useState("");
-  const [auditPlantId, setAuditPlantId] = useState("");
-  const [plants, setPlants] = useState([]);
   const [categories, setCategories] = useState([]);
   const [scopeCategory, setScopeCategory] = useState("all");
   const [scanCode, setScanCode] = useState("");
@@ -26,9 +24,7 @@ const Audits = ({ onNavigate }) => {
   const loadSessions = async () => {
     setLoading(true);
     try {
-      const params = {};
-      if (selectedPlant !== "all") params.plant_id = selectedPlant;
-      const res = await api.getAuditSessions(params);
+      const res = await api.getAuditSessions();
       setSessions(res.sessions || []);
     } catch (err) {
       console.error(err);
@@ -38,10 +34,8 @@ const Audits = ({ onNavigate }) => {
   };
   const loadMetadata = async () => {
     try {
-      const [pRes, cRes] = await Promise.all([api.getPlants(), api.getCategories()]);
-      setPlants(pRes.plants || []);
+      const cRes = await api.getCategories();
       setCategories(cRes.categories || []);
-      if (pRes.plants?.length > 0) setAuditPlantId(pRes.plants[0].id);
     } catch (err) {
       console.error(err);
     }
@@ -49,7 +43,7 @@ const Audits = ({ onNavigate }) => {
   useEffect(() => {
     loadSessions();
     loadMetadata();
-  }, [selectedPlant]);
+  }, []);
   const openSessionDetail = async (id) => {
     setLoading(true);
     try {
@@ -63,12 +57,12 @@ const Audits = ({ onNavigate }) => {
   };
   const handleStartSession = async (e) => {
     e.preventDefault();
-    if (!auditTitle || !auditPlantId) return;
+    if (!auditTitle) return;
     setActionLoading(true);
     try {
       const res = await api.createAuditSession({
         title: auditTitle,
-        plant_id: auditPlantId,
+        plant_id: "plant-chennai",
         scope_category_id: scopeCategory !== "all" ? scopeCategory : null
       });
       setShowNewModal(false);
@@ -361,19 +355,6 @@ const Audits = ({ onNavigate }) => {
               onChange: (e) => setAuditTitle(e.target.value),
               placeholder: "e.g. Q4 Chennai Comprehensive Physical Audit",
               className: "w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg text-slate-900"
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Target Plant *" }),
-          /* @__PURE__ */ jsx(
-            "select",
-            {
-              required: true,
-              value: auditPlantId,
-              onChange: (e) => setAuditPlantId(e.target.value),
-              className: "w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900",
-              children: plants.map((p) => /* @__PURE__ */ jsx("option", { value: p.id, children: p.name }, p.id))
             }
           )
         ] }),

@@ -8,17 +8,15 @@ import {
   UserX,
   FileQuestion
 } from "lucide-react";
-import { useAuth } from "../../contexts/AuthContext.jsx";
 import { api } from "../../services/api.js";
 const LicenseCompliance = ({ onNavigate }) => {
-  const { selectedPlant } = useAuth();
   const [auditData, setAuditData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("all");
   const loadAudit = async () => {
     setLoading(true);
     try {
-      const res = await api.getLicenseCompliance(selectedPlant !== "all" ? selectedPlant : void 0);
+      const res = await api.getLicenseCompliance();
       setAuditData(res);
     } catch (err) {
       console.error("Failed to load compliance audit:", err);
@@ -28,7 +26,7 @@ const LicenseCompliance = ({ onNavigate }) => {
   };
   useEffect(() => {
     loadAudit();
-  }, [selectedPlant]);
+  }, []);
   if (loading && !auditData) {
     return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-4", children: [
       /* @__PURE__ */ jsx("div", { className: "h-8 bg-slate-200 rounded w-1/3 animate-pulse" }),

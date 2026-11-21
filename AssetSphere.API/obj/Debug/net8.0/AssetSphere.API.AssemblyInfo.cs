@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("AssetSphere.API")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+908e09353f0a17e086bcdc1b00e2856efbf141cb")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1ed94e3f163bed98a4f5daaf14f705da1589c865")]
 [assembly: System.Reflection.AssemblyProductAttribute("AssetSphere.API")]
 [assembly: System.Reflection.AssemblyTitleAttribute("AssetSphere.API")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

@@ -31,13 +31,13 @@ import { useAuth } from "../../contexts/AuthContext.jsx";
 import { api } from "../../services/api.js";
 const CATEGORY_COLORS = ["#4f46e5", "#06b6d4", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#64748b"];
 const LicenseDashboard = ({ onNavigate }) => {
-  const { selectedPlant, user } = useAuth();
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const loadDashboard = async () => {
     setLoading(true);
     try {
-      const res = await api.getLicenseDashboard(selectedPlant !== "all" ? selectedPlant : void 0);
+      const res = await api.getLicenseDashboard();
       setData(res);
     } catch (err) {
       console.error("Failed to load license dashboard:", err);
@@ -47,7 +47,7 @@ const LicenseDashboard = ({ onNavigate }) => {
   };
   useEffect(() => {
     loadDashboard();
-  }, [selectedPlant]);
+  }, []);
   if (loading && !data) {
     return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-6", children: [
       /* @__PURE__ */ jsx("div", { className: "h-8 bg-slate-200 rounded w-1/4 animate-pulse" }),

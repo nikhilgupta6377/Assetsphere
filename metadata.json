@@ -1,8 +1,0 @@
-{
-  "name": "AssetSphere",
-  "description": "Enterprise IT Hardware Asset Lifecycle and Software License Management System with QR tracking, compliance, procurement, and multi-plant governance.",
-  "requestFramePermissions": [
-    "camera"
-  ],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

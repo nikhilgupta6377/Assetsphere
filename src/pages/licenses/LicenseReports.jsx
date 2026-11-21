@@ -6,10 +6,8 @@ import {
   Download,
   RefreshCw
 } from "lucide-react";
-import { useAuth } from "../../contexts/AuthContext.jsx";
 import { api } from "../../services/api.js";
 const LicenseReports = () => {
-  const { selectedPlant } = useAuth();
   const [catalog, setCatalog] = useState([]);
   const [selectedReportId, setSelectedReportId] = useState("license-inventory");
   const [reportData, setReportData] = useState(null);
@@ -22,7 +20,7 @@ const LicenseReports = () => {
   const loadReport = async (reportId) => {
     setLoading(true);
     try {
-      const res = await api.getLicenseReportData(reportId, selectedPlant !== "all" ? selectedPlant : void 0);
+      const res = await api.getLicenseReportData(reportId);
       setReportData(res);
     } catch (err) {
       console.error("Failed to load report data:", err);
@@ -34,13 +32,13 @@ const LicenseReports = () => {
     if (selectedReportId) {
       loadReport(selectedReportId);
     }
-  }, [selectedReportId, selectedPlant]);
+  }, [selectedReportId]);
   const handleDownloadExcel = () => {
-    const url = `/api/licenses/reports/export/excel?report_id=${selectedReportId}${selectedPlant !== "all" ? `&plant_id=${selectedPlant}` : ""}`;
+    const url = `/api/licenses/reports/export/excel?report_id=${selectedReportId}`;
     window.open(url, "_blank");
   };
   const handleDownloadCSV = () => {
-    const url = `/api/licenses/reports/data?report_id=${selectedReportId}&format=csv${selectedPlant !== "all" ? `&plant_id=${selectedPlant}` : ""}`;
+    const url = `/api/licenses/reports/data?report_id=${selectedReportId}&format=csv`;
     window.open(url, "_blank");
   };
   const activeReport = catalog.find((r) => r.id === selectedReportId) || {

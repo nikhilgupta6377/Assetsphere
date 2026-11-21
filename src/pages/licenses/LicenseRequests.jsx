@@ -10,7 +10,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { api } from "../../services/api.js";
 const LicenseRequests = ({ onNavigate }) => {
-  const { user, selectedPlant } = useAuth();
+  const { user } = useAuth();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -40,8 +40,7 @@ const LicenseRequests = ({ onNavigate }) => {
     try {
       const [reqRes, catRes, assetRes, licRes] = await Promise.all([
         api.getLicenseRequests({
-          ...statusFilter !== "all" ? { status: statusFilter } : {},
-          ...selectedPlant !== "all" ? { plant_id: selectedPlant } : {}
+          ...statusFilter !== "all" ? { status: statusFilter } : {}
         }),
         api.getSoftwareCategories(),
         api.getAssets({ limit: "100" }),
@@ -59,7 +58,7 @@ const LicenseRequests = ({ onNavigate }) => {
   };
   useEffect(() => {
     loadData();
-  }, [selectedPlant, statusFilter]);
+  }, [statusFilter]);
   const handleOpenCreate = () => {
     setCreateForm({
       software_name: "",

@@ -4,19 +4,13 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 import TechnicalSpecificationAdmin from "../components/TechnicalSpecificationAdmin.jsx";
 const Settings = () => {
-  const { user, switchRole } = useAuth();
-  const [plants, setPlants] = useState([]);
-  const [demoAccounts, setDemoAccounts] = useState([]);
+  const { user } = useAuth();
   const [approverEmail, setApproverEmail] = useState("");
   const [approverLoading, setApproverLoading] = useState(false);
   const [approverSaving, setApproverSaving] = useState(false);
   const [approverError, setApproverError] = useState(null);
   const [approverMessage, setApproverMessage] = useState(null);
   const canManageApprover = user?.role === "Super Admin" || user?.role === "IT Administrator";
-  useEffect(() => {
-    api.getPlants().then((res) => setPlants(res.plants || []));
-    api.getDemoUsers().then((res) => setDemoAccounts(res.demoAccounts || []));
-  }, []);
   useEffect(() => {
     if (!canManageApprover) return;
     setApproverLoading(true);
@@ -82,78 +76,20 @@ const Settings = () => {
     ] }),
     (user?.role === "Super Admin" || user?.role === "IT Administrator") && /* @__PURE__ */ jsx(TechnicalSpecificationAdmin, {}),
     /* @__PURE__ */ jsxs("div", { className: "bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4", children: [
-      /* @__PURE__ */ jsx("div", { className: "flex items-center justify-between", children: /* @__PURE__ */ jsxs("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400", children: [
-        "Configured Manufacturing Plants (",
-        plants.length,
-        ")"
-      ] }) }),
-      /* @__PURE__ */ jsx("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3", children: plants.map((p) => /* @__PURE__ */ jsxs("div", { className: "p-3.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs", children: [
+      /* @__PURE__ */ jsx("div", { className: "flex items-center justify-between", children: /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400", children: "Configured Plant" }) }),
+      /* @__PURE__ */ jsx("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3", children: [
+        /* @__PURE__ */ jsxs("div", { className: "p-3.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs", children: [
         /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
-          /* @__PURE__ */ jsx("span", { className: "font-bold text-slate-900", children: p.name }),
-          /* @__PURE__ */ jsx("span", { className: "font-mono text-[10px] bg-slate-200/80 px-1.5 py-0.2 rounded font-semibold text-slate-700", children: p.code })
+          /* @__PURE__ */ jsx("span", { className: "font-bold text-slate-900", children: "Chennai Plant" }),
+          /* @__PURE__ */ jsx("span", { className: "font-mono text-[10px] bg-slate-200/80 px-1.5 py-0.2 rounded font-semibold text-slate-700", children: "CHE" })
         ] }),
-        /* @__PURE__ */ jsxs("p", { className: "text-slate-600 mt-1", children: [
-          p.address,
-          ", ",
-          p.city,
-          ", ",
-          p.state
-        ] }),
+        /* @__PURE__ */ jsx("p", { className: "text-slate-600 mt-1", children: "Chennai, Tamil Nadu" }),
         /* @__PURE__ */ jsxs("div", { className: "mt-2 pt-2 border-t border-slate-200/70 flex items-center justify-between text-[11px] text-slate-500", children: [
-          /* @__PURE__ */ jsxs("span", { children: [
-            "Site Lead: ",
-            p.contact_person
-          ] }),
-          /* @__PURE__ */ jsxs("span", { className: "font-mono", children: [
-            p.total_assets || 0,
-            " Assets"
-          ] })
+          /* @__PURE__ */ jsx("span", { className: "font-mono", children: "plant-chennai" })
         ] })
-      ] }, p.id)) })
+      ] })
+      ] })
     ] }),
-    /* @__PURE__ */ jsxs("div", { className: "bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4", children: [
-      /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
-        /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400", children: "Demo User Accounts & RBAC Roles" }),
-          /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Quickly switch between personas to audit role-based access control:" })
-        ] }),
-        /* @__PURE__ */ jsx("span", { className: "text-[10px] bg-indigo-50 text-indigo-700 font-bold px-2 py-0.5 rounded border border-indigo-200", children: "7 Configured Roles" })
-      ] }),
-      /* @__PURE__ */ jsx("div", { className: "space-y-2", children: demoAccounts.map((acc) => {
-        const isCurrent = user?.email === acc.email;
-        return /* @__PURE__ */ jsxs(
-          "div",
-          {
-            className: `p-3 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-colors ${isCurrent ? "bg-indigo-50/60 border-indigo-300" : "bg-slate-50 border-slate-200 hover:bg-slate-100/70"}`,
-            children: [
-              /* @__PURE__ */ jsxs("div", { children: [
-                /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-                  /* @__PURE__ */ jsx("span", { className: "font-bold text-slate-900", children: acc.role }),
-                  /* @__PURE__ */ jsx("span", { className: "text-[10px] font-medium text-slate-500 bg-white px-1.5 py-0.2 rounded border border-slate-200", children: acc.plant }),
-                  isCurrent && /* @__PURE__ */ jsx("span", { className: "text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200", children: "Current Session" })
-                ] }),
-                /* @__PURE__ */ jsx("p", { className: "text-[11px] text-slate-600 mt-0.5", children: acc.desc }),
-                /* @__PURE__ */ jsxs("div", { className: "text-[10px] font-mono text-slate-400 mt-1", children: [
-                  "Email: ",
-                  /* @__PURE__ */ jsx("strong", { className: "text-slate-700", children: acc.email }),
-                  " \xB7 Password: ",
-                  /* @__PURE__ */ jsx("strong", { className: "text-slate-700", children: acc.pass })
-                ] })
-              ] }),
-              !isCurrent && /* @__PURE__ */ jsx(
-                "button",
-                {
-                  onClick: () => switchRole(acc.email, acc.pass),
-                  className: "self-start sm:self-auto px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200 rounded-lg shadow-2xs transition-colors shrink-0",
-                  children: "Switch to this Role"
-                }
-              )
-            ]
-          },
-          acc.email
-        );
-      }) })
-    ] })
   ] });
 };
 export {

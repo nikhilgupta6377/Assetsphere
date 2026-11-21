@@ -124,6 +124,8 @@ function MainApp() {
         return /* @__PURE__ */ jsx(Locations, { onNavigate: navigate });
       case "/maintenance":
         return /* @__PURE__ */ jsx(Maintenance, { onNavigate: navigate });
+      case "/maintenance/active":
+        return /* @__PURE__ */ jsx(Maintenance, { onNavigate: navigate, initialStatusFilter: "active" });
       case "/procurement":
         return /* @__PURE__ */ jsx(Procurement, { onNavigate: navigate });
       case "/reports":

@@ -1,0 +1,27 @@
+@baseUrl = http://localhost:5000/api
+@token = replace-with-a-valid-jwt
+@approvalId = lra-replace-with-an-approval-request-id
+
+### List licenses in the 30-day renewal window
+GET {{baseUrl}}/licenses/renewals/list?filter=30days
+Authorization: Bearer {{token}}
+
+### Approve a pending license renewal
+PUT {{baseUrl}}/licenses/renewals/approvals/{{approvalId}}/review
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "Approved",
+  "remarks": "Renewal approved after budget review."
+}
+
+### Reject a pending license renewal
+PUT {{baseUrl}}/licenses/renewals/approvals/{{approvalId}}/review
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "Rejected",
+  "remarks": "Renewal is not approved."
+}

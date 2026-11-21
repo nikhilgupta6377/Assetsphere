@@ -2,11 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Package, Search, RefreshCw, MapPin, Laptop } from "lucide-react";
 import { api } from "../services/api.js";
-import { useAuth } from "../contexts/AuthContext.jsx";
 
 export default function InUse({ onNavigate }) {
-  const { selectedPlant } = useAuth();
-
   const [assets, setAssets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -25,10 +22,6 @@ export default function InUse({ onNavigate }) {
         sort_order: "ASC"
       };
 
-      if (selectedPlant !== "all") {
-        params.plant_id = selectedPlant;
-      }
-
       const response = await api.getAssets(params);
       setAssets(response.assets || []);
     } catch (err) {
@@ -41,7 +34,7 @@ export default function InUse({ onNavigate }) {
 
   useEffect(() => {
     loadAssets();
-  }, [selectedPlant]);
+  }, []);
 
   const getLocation = (asset) => {
     return [

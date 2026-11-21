@@ -43,18 +43,16 @@ async function request(endpoint, options = {}) {
 }
 const api = {
   // Auth
-  getDemoUsers: () => request("/auth/demo-users"),
   login: (email, pass) => request("/auth/login", { method: "POST", body: JSON.stringify({ email, password: pass }) }),
   getMe: () => request("/auth/me"),
   // Meta
-  getPlants: () => request("/meta/plants"),
   getDepartments: () => request("/meta/departments"),
-  getLocations: (plantId) => request(`/meta/locations${plantId ? `?plant_id=${plantId}` : ""}`),
+  getLocations: () => request("/meta/locations"),
   createLocation: (data) => request("/meta/locations", { method: "POST", body: JSON.stringify(data) }),
   getCategories: () => request("/meta/categories"),
   createCategory: (data) => request("/meta/categories", { method: "POST", body: JSON.stringify(data) }),
   getModels: (categoryId) => request(`/meta/models${categoryId ? `?category_id=${categoryId}` : ""}`),
-  getEmployees: (plantId) => request(`/meta/employees${plantId ? `?plant_id=${plantId}` : ""}`),
+  getEmployees: () => request("/meta/employees"),
   createEmployee: (data) => request("/meta/employees", { method: "POST", body: JSON.stringify(data) }),
   getVendors: () => request("/meta/vendors"),
   createVendor: (data) => request("/meta/vendors", { method: "POST", body: JSON.stringify(data) }),
@@ -83,13 +81,7 @@ const api = {
     return request(`/requests?${query}`);
   },
   getRequest: (id) => request(`/requests/${id}`),
-  getAvailabilitySummary: (plantId, categoryId) => {
-    const query = new URLSearchParams({
-      ...plantId ? { plant_id: plantId } : {},
-      ...categoryId ? { category_id: categoryId } : {}
-    }).toString();
-    return request(`/requests/availability-summary?${query}`);
-  },
+  getAvailabilitySummary: () => request("/requests/availability-summary"),
   getMatchingAssets: (requestId) => request(`/requests/${requestId}/matching-assets`),
   createRequest: (data) => request("/requests", { method: "POST", body: JSON.stringify(data) }),
   reviewRequest: (id, data) => request(`/requests/${id}/review`, { method: "PUT", body: JSON.stringify(data) }),
@@ -141,16 +133,13 @@ const api = {
   scanAuditItem: (sessionId, data) => request(`/audits/${sessionId}/scan`, { method: "POST", body: JSON.stringify(data) }),
   completeAuditSession: (sessionId) => request(`/audits/${sessionId}/complete`, { method: "POST" }),
   // Dashboard & Widgets
-  getDashboardStats: (plantId) => request(`/dashboard/stats${plantId ? `?plant_id=${plantId}` : ""}`),
-  getDashboardCharts: (plantId) => request(`/dashboard/charts${plantId ? `?plant_id=${plantId}` : ""}`),
-  getDashboardWidgets: (plantId) => request(`/dashboard/widgets${plantId ? `?plant_id=${plantId}` : ""}`),
+  getDashboardStats: () => request("/dashboard/stats"),
+  getDashboardCharts: () => request("/dashboard/charts"),
+  getDashboardWidgets: () => request("/dashboard/widgets"),
   // Reports
   getReportCatalog: () => request("/reports/catalog"),
-  getReportData: (reportId, plantId) => {
-    const query = new URLSearchParams({
-      report_id: reportId,
-      ...plantId ? { plant_id: plantId } : {}
-    }).toString();
+  getReportData: (reportId) => {
+    const query = new URLSearchParams({ report_id: reportId }).toString();
     return request(`/reports/query?${query}`);
   },
   // Notifications
@@ -164,7 +153,7 @@ const api = {
   },
   globalSearch: (query) => request(`/search/global?q=${encodeURIComponent(query)}`),
   // Software License Management Module
-  getLicenseDashboard: (plantId) => request(`/licenses/dashboard${plantId && plantId !== "all" ? `?plant_id=${plantId}` : ""}`),
+  getLicenseDashboard: () => request("/licenses/dashboard"),
   getSoftwareCategories: () => request("/licenses/categories"),
   createSoftwareCategory: (data) => request("/licenses/categories", { method: "POST", body: JSON.stringify(data) }),
   getLicenses: (params = {}) => {
@@ -188,8 +177,8 @@ const api = {
     return request(`/licenses/renewals/list?${query}`);
   },
   renewLicense: (id, data) => request(`/licenses/${id}/renew`, { method: "POST", body: JSON.stringify(data) }),
-  markRenewalPending: (id) => request(`/licenses/${id}/mark-renewal-pending`, { method: "POST" }),
-  getLicenseCompliance: (plantId) => request(`/licenses/compliance/audit${plantId && plantId !== "all" ? `?plant_id=${plantId}` : ""}`),
+  reviewLicenseRenewalApproval: (id, data) => request(`/licenses/renewals/approvals/${id}/review`, { method: "PUT", body: JSON.stringify(data) }),
+  getLicenseCompliance: () => request("/licenses/compliance/audit"),
   getLicenseRequests: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return request(`/licenses/requests/list?${query}`);
@@ -200,11 +189,8 @@ const api = {
   getLicensesByAsset: (assetId) => request(`/licenses/by-asset/${assetId}`),
   getLicensesByEmployee: (employeeId) => request(`/licenses/by-employee/${employeeId}`),
   getLicenseReportCatalog: () => request("/licenses/reports/catalog"),
-  getLicenseReportData: (reportId, plantId) => {
-    const query = new URLSearchParams({
-      report_id: reportId,
-      ...plantId && plantId !== "all" ? { plant_id: plantId } : {}
-    }).toString();
+  getLicenseReportData: (reportId) => {
+    const query = new URLSearchParams({ report_id: reportId }).toString();
     return request(`/licenses/reports/data?${query}`);
   }
 };

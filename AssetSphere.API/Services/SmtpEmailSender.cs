@@ -46,10 +46,11 @@ public sealed class SmtpEmailSender(
             string.IsNullOrWhiteSpace(settings.Username) ||
             string.IsNullOrWhiteSpace(settings.Password) ||
             string.IsNullOrWhiteSpace(settings.FromEmail) ||
-            !MailAddress.TryCreate(settings.FromEmail, out _))
+            !MailAddress.TryCreate(settings.FromEmail, out _) ||
+            !MailAddress.TryCreate(to, out _))
         {
             return new EmailSendResult(false,
-                "The ticket was created, but SMTP settings are missing or invalid.");
+                "The notification could not be sent because SMTP settings or the recipient email are missing or invalid.");
         }
 
         var message = new MimeMessage();
@@ -78,7 +79,7 @@ public sealed class SmtpEmailSender(
         {
             logger.LogError(exception, "SMTP delivery failed.");
             return new EmailSendResult(false,
-                "The ticket was created, but the approval email could not be sent. Check SMTP configuration and server logs.");
+                "The notification could not be sent. Check SMTP configuration and server logs.");
         }
     }
 }

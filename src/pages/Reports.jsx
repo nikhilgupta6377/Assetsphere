@@ -5,10 +5,8 @@ import {
   Download,
   Printer
 } from "lucide-react";
-import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 const Reports = () => {
-  const { selectedPlant } = useAuth();
   const [catalog, setCatalog] = useState([]);
   const [selectedReportId, setSelectedReportId] = useState("asset-register");
   const [reportData, setReportData] = useState(null);
@@ -21,7 +19,7 @@ const Reports = () => {
   const loadReportData = async () => {
     setLoading(true);
     try {
-      const res = await api.getReportData(selectedReportId, selectedPlant !== "all" ? selectedPlant : void 0);
+      const res = await api.getReportData(selectedReportId);
       setReportData(res);
     } catch (err) {
       console.error(err);
@@ -31,12 +29,9 @@ const Reports = () => {
   };
   useEffect(() => {
     loadReportData();
-  }, [selectedReportId, selectedPlant]);
+  }, [selectedReportId]);
   const handleExport = (format) => {
-    const params = new URLSearchParams({
-      format,
-      ...selectedPlant !== "all" ? { plant_id: selectedPlant } : {}
-    });
+    const params = new URLSearchParams({ format });
     window.open(`/api/assets/export?${params.toString()}`, "_blank");
   };
   const currentReportMeta = catalog.find((r) => r.id === selectedReportId);

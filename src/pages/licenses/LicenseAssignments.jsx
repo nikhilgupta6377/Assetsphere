@@ -11,7 +11,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { api } from "../../services/api.js";
 const LicenseAssignments = ({ onNavigate }) => {
-  const { selectedPlant, user } = useAuth();
+  const { user } = useAuth();
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -19,7 +19,6 @@ const LicenseAssignments = ({ onNavigate }) => {
   const [availableLicenses, setAvailableLicenses] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [assets, setAssets] = useState([]);
-  const [plants, setPlants] = useState([]);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showReleaseModal, setShowReleaseModal] = useState(false);
   const [showReassignModal, setShowReassignModal] = useState(false);
@@ -28,7 +27,7 @@ const LicenseAssignments = ({ onNavigate }) => {
     license_id: "",
     employee_id: "",
     asset_id: "",
-    plant_id: "",
+    plant_id: "plant-chennai",
     department_id: "",
     assignment_date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
     expiry_date: "",
@@ -46,20 +45,17 @@ const LicenseAssignments = ({ onNavigate }) => {
     setLoading(true);
     try {
       const params = {};
-      if (selectedPlant !== "all") params.plant_id = selectedPlant;
       if (statusFilter !== "all") params.status = statusFilter;
-      const [asgRes, licRes, empRes, assetRes, plantRes] = await Promise.all([
+      const [asgRes, licRes, empRes, assetRes] = await Promise.all([
         api.getLicenseAssignments(params),
-        api.getLicenses(selectedPlant !== "all" ? { plant_id: selectedPlant } : {}),
-        api.getEmployees(selectedPlant !== "all" ? selectedPlant : void 0),
-        api.getAssets({ limit: "100", ...selectedPlant !== "all" ? { plant_id: selectedPlant } : {} }),
-        api.getPlants()
+        api.getLicenses(),
+        api.getEmployees(),
+        api.getAssets({ limit: "100" })
       ]);
       setAssignments(asgRes.assignments || []);
       setAvailableLicenses(licRes.licenses || []);
       setEmployees(empRes.employees || []);
       setAssets(assetRes.assets || []);
-      setPlants(plantRes.plants || []);
     } catch (err) {
       console.error("Failed to load license assignments:", err);
     } finally {
@@ -68,7 +64,7 @@ const LicenseAssignments = ({ onNavigate }) => {
   };
   useEffect(() => {
     loadData();
-  }, [selectedPlant, statusFilter]);
+  }, [statusFilter]);
   const filtered = assignments.filter((asg) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
@@ -81,7 +77,7 @@ const LicenseAssignments = ({ onNavigate }) => {
       license_id: firstLic?.id || "",
       employee_id: employees[0]?.id || "",
       asset_id: "",
-      plant_id: selectedPlant !== "all" ? selectedPlant : plants[0]?.id || "",
+      plant_id: "plant-chennai",
       department_id: "",
       assignment_date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
       expiry_date: firstLic?.expiry_date || "",
@@ -95,7 +91,6 @@ const LicenseAssignments = ({ onNavigate }) => {
       ...prev,
       license_id: licId,
       expiry_date: lic?.expiry_date || "",
-      plant_id: lic?.plant_id || prev.plant_id
     }));
   };
   const handleAssignSubmit = async (e) => {

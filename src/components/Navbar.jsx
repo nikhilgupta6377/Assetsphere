@@ -19,9 +19,8 @@ const Navbar = ({
   unreadCount,
   onUnreadCountChange
 }) => {
-  const { user, logout, switchRole } = useAuth();
-  const [showRoleMenu, setShowRoleMenu] = useState(false);
-  const [demoAccounts, setDemoAccounts] = useState([]);
+  const { user, logout } = useAuth();
+  const [showUserMenu, setShowUserMenu] = useState(false);
   useEffect(() => {
     if (!user) return;
     const refreshUnreadCount = () => {
@@ -30,7 +29,6 @@ const Navbar = ({
         .catch((err) => console.error("Failed to refresh notification count", err));
     };
     refreshUnreadCount();
-    api.getDemoUsers().then((res) => setDemoAccounts(res.demoAccounts || [])).catch(console.error);
     const interval = setInterval(refreshUnreadCount, 15e3);
     return () => clearInterval(interval);
   }, [user?.id, onUnreadCountChange]);
@@ -100,7 +98,7 @@ const Navbar = ({
         /* @__PURE__ */ jsxs(
           "button",
           {
-            onClick: () => setShowRoleMenu(!showRoleMenu),
+            onClick: () => setShowUserMenu(!showUserMenu),
             className: "flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-800 bg-indigo-50 hover:bg-indigo-100/80 border border-indigo-200/80 rounded-lg transition-colors",
             children: [
               /* @__PURE__ */ jsx(ShieldCheck, { className: "w-3.5 h-3.5 text-indigo-700" }),
@@ -109,7 +107,7 @@ const Navbar = ({
             ]
           }
         ),
-        showRoleMenu && /* @__PURE__ */ jsxs("div", { className: "absolute right-0 mt-1 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-2 z-40 animate-in fade-in zoom-in-95 duration-100", children: [
+        showUserMenu && /* @__PURE__ */ jsxs("div", { className: "absolute right-0 mt-1 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-2 z-40 animate-in fade-in zoom-in-95 duration-100", children: [
           /* @__PURE__ */ jsxs("div", { className: "px-2 py-1.5 border-b border-slate-100 mb-1 flex items-center justify-between", children: [
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("span", { className: "text-[10px] font-bold uppercase tracking-wider text-slate-400 block", children: "Active User" }),
@@ -117,31 +115,12 @@ const Navbar = ({
             ] }),
             /* @__PURE__ */ jsx("span", { className: "text-[10px] bg-indigo-50 text-indigo-700 font-medium px-1.5 py-0.5 rounded border border-indigo-200", children: "Demo RBAC" })
           ] }),
-          /* @__PURE__ */ jsx("div", { className: "px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400", children: "1-Click Role Switch (Testing)" }),
-          /* @__PURE__ */ jsx("div", { className: "space-y-1 max-h-60 overflow-y-auto", children: demoAccounts.map((acc) => /* @__PURE__ */ jsxs(
-            "button",
-            {
-              onClick: () => {
-                switchRole(acc.email, acc.pass);
-                setShowRoleMenu(false);
-              },
-              className: `w-full p-2 text-left rounded-lg text-xs transition-colors flex items-center justify-between ${user?.email === acc.email ? "bg-indigo-600 text-white font-medium" : "hover:bg-slate-50 text-slate-700"}`,
-              children: [
-                /* @__PURE__ */ jsxs("div", { children: [
-                  /* @__PURE__ */ jsx("span", { className: "font-semibold block", children: acc.role }),
-                  /* @__PURE__ */ jsx("span", { className: `text-[10px] block ${user?.email === acc.email ? "text-indigo-200" : "text-slate-500"}`, children: acc.plant })
-                ] }),
-                user?.email === acc.email && /* @__PURE__ */ jsx("span", { className: "text-[10px] bg-indigo-700 px-1.5 py-0.5 rounded text-white", children: "Active" })
-              ]
-            },
-            acc.email
-          )) }),
           /* @__PURE__ */ jsx("div", { className: "border-t border-slate-100 mt-2 pt-1", children: /* @__PURE__ */ jsxs(
             "button",
             {
               onClick: () => {
                 logout();
-                setShowRoleMenu(false);
+                setShowUserMenu(false);
               },
               className: "w-full p-1.5 text-xs text-rose-600 hover:bg-rose-50 rounded-lg flex items-center gap-2 font-medium",
               children: [

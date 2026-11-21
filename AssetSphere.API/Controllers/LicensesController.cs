@@ -206,7 +206,6 @@ public sealed class LicensesController(
 
     [HttpGet]
     public async Task<IActionResult> GetLicenses(
-        [FromQuery(Name = "plant_id")] string? plantId,
         [FromQuery(Name = "category_id")] string? categoryId,
         [FromQuery] string? status,
         [FromQuery(Name = "license_model")] string? licenseModel,
@@ -221,9 +220,7 @@ public sealed class LicensesController(
             .Include(item => item.Plant)
             .Include(item => item.Department)
             .Include(item => item.ResponsibleAdmin)
-            .Where(item => !item.IsDeleted);
-        if (plantId is not null and not "all")
-            query = query.Where(item => item.PlantId == plantId);
+            .Where(item => !item.IsDeleted && item.PlantId == PlantScope.PlantId);
         if (categoryId is not null and not "all")
             query = query.Where(item => item.CategoryId == categoryId);
         if (status is not null and not "all")
@@ -259,11 +256,13 @@ public sealed class LicensesController(
             .Include(item => item.Plant)
             .Include(item => item.Department)
             .Include(item => item.ResponsibleAdmin)
-            .FirstOrDefaultAsync(item => item.Id == id && !item.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(item => item.Id == id && !item.IsDeleted &&
+                item.PlantId == PlantScope.PlantId, cancellationToken);
         var license = licenseRecord is null ? null : LicenseResponse(licenseRecord, true);
         if (license is null)
             return NotFound(new { error = "Software license record not found" });
-        var assignments = await db.LicenseAssignments.Where(item => item.LicenseId == id)
+        var assignments = await db.LicenseAssignments.Where(item =>
+                item.LicenseId == id && item.PlantId == PlantScope.PlantId)
             .OrderByDescending(item => item.AssignmentDate)
             .Select(item => new
             {
@@ -289,7 +288,8 @@ public sealed class LicensesController(
                 plant_name = item.Plant.Name,
                 assigned_by_name = item.AssignedByUser.FullName
             }).ToListAsync(cancellationToken);
-        var renewals = await db.LicenseRenewals.Where(item => item.LicenseId == id)
+        var renewals = await db.LicenseRenewals.Where(item =>
+                item.LicenseId == id && item.License.PlantId == PlantScope.PlantId)
             .OrderByDescending(item => item.RenewalDate)
             .Select(item => new
             {
@@ -316,7 +316,7 @@ public sealed class LicensesController(
     public async Task<IActionResult> GetLicenseKey(string id, CancellationToken cancellationToken)
     {
         var license = await db.SoftwareLicenses
-            .Where(item => item.Id == id && !item.IsDeleted)
+            .Where(item => item.Id == id && !item.IsDeleted && item.PlantId == PlantScope.PlantId)
             .Select(item => new { item.LicenseKey, item.SoftwareName, item.LicenseCode })
             .FirstOrDefaultAsync(cancellationToken);
         if (license is null)
@@ -409,11 +409,10 @@ public sealed class LicensesController(
         CancellationToken cancellationToken)
     {
         var license = await db.SoftwareLicenses.FirstOrDefaultAsync(
-            item => item.Id == id && !item.IsDeleted, cancellationToken);
+            item => item.Id == id && !item.IsDeleted && item.PlantId == PlantScope.PlantId,
+            cancellationToken);
         if (license is null)
             return NotFound(new { error = "Software license not found" });
-        if (request.PlantId is not null)
-            EnsureChennaiPlant(request.PlantId);
         if (request.SoftwareName is not null) license.SoftwareName = request.SoftwareName.Trim();
         if (request.CategoryId is not null) license.CategoryId = request.CategoryId;
         if (request.Publisher is not null) license.Publisher = request.Publisher.Trim();
@@ -436,7 +435,6 @@ public sealed class LicensesController(
         if (request.VendorName is not null) license.VendorName = request.VendorName;
         if (request.InvoiceNumber is not null) license.InvoiceNumber = request.InvoiceNumber;
         if (request.PoNumber is not null) license.PoNumber = request.PoNumber;
-        if (request.PlantId is not null) license.PlantId = request.PlantId;
         if (request.DepartmentId is not null) license.DepartmentId = request.DepartmentId;
         if (request.CostCenter is not null) license.CostCenter = request.CostCenter;
         license.Status = request.Status ?? CalculateStatus(license.ExpiryDate);
@@ -451,7 +449,8 @@ public sealed class LicensesController(
     [Authorize(Roles = "Super Admin,IT Administrator")]
     public async Task<IActionResult> ArchiveLicense(string id, CancellationToken cancellationToken)
     {
-        var license = await db.SoftwareLicenses.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        var license = await db.SoftwareLicenses.FirstOrDefaultAsync(
+            item => item.Id == id && item.PlantId == PlantScope.PlantId, cancellationToken);
         if (license is null)
             return NotFound(new { error = "License record not found" });
         license.IsDeleted = true;
@@ -469,15 +468,15 @@ public sealed class LicensesController(
         [FromQuery(Name = "license_id")] string? licenseId,
         [FromQuery(Name = "employee_id")] string? employeeId,
         [FromQuery(Name = "asset_id")] string? assetId,
-        [FromQuery(Name = "plant_id")] string? plantId,
         [FromQuery] string? status,
         CancellationToken cancellationToken)
     {
-        var query = db.LicenseAssignments.AsNoTracking().AsQueryable();
+        var query = db.LicenseAssignments.AsNoTracking()
+            .Where(item => item.PlantId == PlantScope.PlantId &&
+                item.License.PlantId == PlantScope.PlantId);
         if (!string.IsNullOrWhiteSpace(licenseId)) query = query.Where(item => item.LicenseId == licenseId);
         if (!string.IsNullOrWhiteSpace(employeeId)) query = query.Where(item => item.EmployeeId == employeeId);
         if (!string.IsNullOrWhiteSpace(assetId)) query = query.Where(item => item.AssetId == assetId);
-        if (plantId is not null and not "all") query = query.Where(item => item.PlantId == plantId);
         if (status is not null and not "all") query = query.Where(item => item.Status == status);
         var assignments = await query.OrderByDescending(item => item.AssignmentDate)
             .Select(item => new
@@ -525,7 +524,8 @@ public sealed class LicensesController(
             (string.IsNullOrWhiteSpace(request.EmployeeId) && string.IsNullOrWhiteSpace(request.AssetId)))
             return BadRequest(new { error = "License and either an Employee or a Device (Asset) are required for assignment." });
         var license = await db.SoftwareLicenses.FirstOrDefaultAsync(
-            item => item.Id == request.LicenseId && !item.IsDeleted, cancellationToken);
+            item => item.Id == request.LicenseId && !item.IsDeleted &&
+                item.PlantId == PlantScope.PlantId, cancellationToken);
         if (license is null) return NotFound(new { error = "Software license record not found" });
         if (license.AvailableCount <= 0) return Conflict(new { error = $"No available seats remaining for {license.SoftwareName}." });
         var duplicate = await db.LicenseAssignments.AnyAsync(item => item.LicenseId == license.Id &&
@@ -573,7 +573,9 @@ public sealed class LicensesController(
     {
         var assignment = await db.LicenseAssignments
             .Include(item => item.License)
-            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(item => item.Id == id &&
+                item.PlantId == PlantScope.PlantId &&
+                item.License.PlantId == PlantScope.PlantId, cancellationToken);
         if (assignment is null) return NotFound(new { error = "Assignment record not found" });
         if (assignment.Status != "Active") return Conflict(new { error = $"Assignment is already {assignment.Status}" });
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -601,7 +603,9 @@ public sealed class LicensesController(
         if (string.IsNullOrWhiteSpace(request.NewEmployeeId) && string.IsNullOrWhiteSpace(request.NewAssetId))
             return BadRequest(new { error = "Target employee or device is required for reassignment" });
         var previous = await db.LicenseAssignments.FirstOrDefaultAsync(
-            item => item.Id == id && item.Status == "Active", cancellationToken);
+            item => item.Id == id && item.Status == "Active" &&
+                item.PlantId == PlantScope.PlantId &&
+                item.License.PlantId == PlantScope.PlantId, cancellationToken);
         if (previous is null) return NotFound(new { error = "Active assignment not found" });
         var nextAssignment = new LicenseAssignment
         {
@@ -635,13 +639,11 @@ public sealed class LicensesController(
     [HttpGet("renewals/list")]
     public async Task<IActionResult> GetRenewals(
         [FromQuery] string? filter,
-        [FromQuery(Name = "plant_id")] string? plantId,
         CancellationToken cancellationToken)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var query = db.SoftwareLicenses.AsNoTracking()
-            .Where(item => !item.IsDeleted &&
-                (plantId == null || plantId == "all" || item.PlantId == plantId));
+            .Where(item => !item.IsDeleted && item.PlantId == PlantScope.PlantId);
         if (filter == "pending")
         {
             query = query.Where(item => item.Status == "Renewal Pending");
@@ -673,6 +675,15 @@ public sealed class LicensesController(
                 item.ExpiryDate,
                 days_remaining = EF.Functions.DateDiffDay(today, item.ExpiryDate!.Value),
                 past_renewals_count = db.LicenseRenewals.Count(renewal => renewal.LicenseId == item.Id),
+                renewal_approval = db.LicenseRenewalApprovalRequests
+                    .Where(approval => approval.LicenseId == item.Id && approval.ExpiryDate == item.ExpiryDate)
+                    .Select(approval => new
+                    {
+                        id = approval.Id,
+                        status = approval.Status,
+                        approval.DecisionRemarks
+                    })
+                    .FirstOrDefault(),
                 item.Status,
                 item.Cost,
                 item.AssignedCount
@@ -690,9 +701,23 @@ public sealed class LicensesController(
         if (!request.NewExpiryDate.HasValue)
             return BadRequest(new { error = "New expiry date is required for license renewal" });
         var license = await db.SoftwareLicenses.Include(item => item.LicenseAssignments)
-            .FirstOrDefaultAsync(item => item.Id == id && !item.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(item => item.Id == id && !item.IsDeleted &&
+                item.PlantId == PlantScope.PlantId, cancellationToken);
         if (license is null) return NotFound(new { error = "Software license record not found" });
         var renewalDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        LicenseRenewalApprovalRequest? approval = null;
+        if (license.ExpiryDate is { } currentExpiry &&
+            currentExpiry >= renewalDate &&
+            currentExpiry <= renewalDate.AddDays(30))
+        {
+            approval = await db.LicenseRenewalApprovalRequests.FirstOrDefaultAsync(
+                item => item.LicenseId == id && item.ExpiryDate == currentExpiry,
+                cancellationToken);
+            if (approval?.Status != "Approved")
+                return Conflict(new { error = "This license renewal requires IT Administrator approval before it can be executed." });
+        }
+
         var renewal = new LicenseRenewal
         {
             Id = $"rnw-{Guid.NewGuid():N}",
@@ -709,7 +734,6 @@ public sealed class LicensesController(
             Remarks = request.Remarks ?? "Authorized license renewal executed",
             CreatedAt = DateTime.UtcNow
         };
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         db.LicenseRenewals.Add(renewal);
         license.ExpiryDate = renewal.NewExpiryDate;
         license.RenewalDate = renewalDate;
@@ -718,6 +742,8 @@ public sealed class LicensesController(
         license.PoNumber = request.PoNumber ?? license.PoNumber;
         license.InvoiceNumber = request.InvoiceNumber ?? license.InvoiceNumber;
         license.UpdatedAt = DateTime.UtcNow;
+        if (approval is not null)
+            approval.Status = "Completed";
         foreach (var assignment in license.LicenseAssignments.Where(item => item.Status == "Active"))
             assignment.ExpiryDate = renewal.NewExpiryDate;
         await db.SaveChangesAsync(cancellationToken);
@@ -731,26 +757,52 @@ public sealed class LicensesController(
         return Ok(new { message = "Software license renewed successfully" });
     }
 
-    [HttpPost("{id}/mark-renewal-pending")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Manager")]
-    public async Task<IActionResult> MarkRenewalPending(string id, CancellationToken cancellationToken)
+    [HttpPut("renewals/approvals/{approvalId}/review")]
+    [Authorize(Roles = "Super Admin,IT Administrator")]
+    public async Task<IActionResult> ReviewRenewalApproval(
+        string approvalId,
+        [FromBody] ReviewLicenseRenewalApprovalRequest request,
+        CancellationToken cancellationToken)
     {
-        var license = await db.SoftwareLicenses.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
-        if (license is null) return NotFound(new { error = "License not found" });
-        license.Status = "Renewal Pending";
-        license.UpdatedAt = DateTime.UtcNow;
+        var decision = request.Decision?.Trim();
+        if (decision is not ("Approved" or "Rejected"))
+            return BadRequest(new { error = "Decision must be Approved or Rejected." });
+        var remarks = request.Remarks?.Trim();
+        if (remarks?.Length > 1000)
+            return BadRequest(new { error = "Remarks cannot exceed 1000 characters." });
+
+        var approval = await db.LicenseRenewalApprovalRequests
+            .Include(item => item.License)
+            .FirstOrDefaultAsync(item => item.Id == approvalId &&
+                item.License.PlantId == PlantScope.PlantId, cancellationToken);
+        if (approval is null)
+            return NotFound(new { error = "License renewal approval request not found." });
+        if (approval.Status != "Pending")
+            return Conflict(new { error = "This renewal approval request has already been reviewed." });
+
+        approval.Status = decision;
+        approval.DecisionByUserId = CurrentUserId();
+        approval.DecidedAt = DateTime.UtcNow;
+        approval.DecisionRemarks = remarks;
+        approval.License.Status = decision == "Approved" ? "Renewal Approved" : "Renewal Rejected";
+        approval.License.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
-        return Ok(new { message = "License marked as Renewal Pending" });
+        await LogAsync(
+            $"License Renewal {decision}",
+            "LicenseRenewalApproval",
+            approval.Id,
+            $"{approval.License.LicenseCode} - {approval.License.SoftwareName} renewal {decision.ToLowerInvariant()}.",
+            cancellationToken,
+            approval.DecisionRemarks);
+        return Ok(new { id = approval.Id, status = approval.Status });
     }
 
     [HttpGet("compliance/audit")]
-    public async Task<IActionResult> Compliance(
-        [FromQuery(Name = "plant_id")] string? plantId,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> Compliance(CancellationToken cancellationToken)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var licenses = db.SoftwareLicenses.AsNoTracking()
-            .Where(item => !item.IsDeleted && (plantId == null || plantId == "all" || item.PlantId == plantId));
+            .Where(item => !item.IsDeleted && item.PlantId == PlantScope.PlantId);
         var overAssigned = await licenses.Where(item => item.AssignedCount > item.TotalPurchased)
             .Select(item => new
             {
@@ -765,7 +817,7 @@ public sealed class LicensesController(
             }).ToListAsync(cancellationToken);
         var expired = await db.LicenseAssignments.AsNoTracking()
             .Where(item => item.Status == "Active" && item.License.ExpiryDate < today && !item.License.IsDeleted &&
-                (plantId == null || plantId == "all" || item.PlantId == plantId))
+                item.PlantId == PlantScope.PlantId && item.License.PlantId == PlantScope.PlantId)
             .Select(item => new
             {
                 assignment_id = item.Id,
@@ -792,7 +844,7 @@ public sealed class LicensesController(
         var inactive = await db.LicenseAssignments.AsNoTracking()
             .Where(item => item.Status == "Active" && item.Employee != null &&
                 item.Employee.Status != "Active" && !item.License.IsDeleted &&
-                (plantId == null || plantId == "all" || item.PlantId == plantId))
+                item.PlantId == PlantScope.PlantId && item.License.PlantId == PlantScope.PlantId)
             .Select(item => new
             {
                 assignment_id = item.Id,
@@ -854,14 +906,12 @@ public sealed class LicensesController(
     [HttpGet("requests/list")]
     public async Task<IActionResult> GetRequests(
         [FromQuery] string? status,
-        [FromQuery(Name = "plant_id")] string? plantId,
         CancellationToken cancellationToken)
     {
-        var query = db.LicenseRequests.AsNoTracking().AsQueryable();
+        var query = db.LicenseRequests.AsNoTracking()
+            .Where(item => item.PlantId == PlantScope.PlantId);
         if (User.IsInRole("Employee"))
             query = query.Where(item => item.RequesterUserId == CurrentUserId());
-        else if (plantId is not null and not "all")
-            query = query.Where(item => item.PlantId == plantId);
         if (status is not null and not "all") query = query.Where(item => item.Status == status);
         var requests = await query.OrderByDescending(item => item.CreatedAt)
             .Select(item => new
@@ -913,7 +963,8 @@ public sealed class LicensesController(
                 .Select(item => item.Id).FirstOrDefaultAsync(cancellationToken);
         var plantId = user.PlantId ?? PlantScope.PlantId;
         EnsureChennaiPlant(plantId);
-        var count = await db.LicenseRequests.CountAsync(cancellationToken);
+        var count = await db.LicenseRequests.CountAsync(
+            item => item.PlantId == PlantScope.PlantId, cancellationToken);
         var item = new LicenseRequest
         {
             Id = $"sreq-{Guid.NewGuid():N}",
@@ -952,7 +1003,8 @@ public sealed class LicensesController(
     {
         if (request.Decision is not ("Approve" or "Reject"))
             return BadRequest(new { error = "Decision must be Approve or Reject" });
-        var item = await db.LicenseRequests.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+        var item = await db.LicenseRequests.FirstOrDefaultAsync(candidate =>
+            candidate.Id == id && candidate.PlantId == PlantScope.PlantId, cancellationToken);
         if (item is null) return NotFound(new { error = "Requisition not found" });
         item.Status = request.Decision == "Approve" ? "Approved" : "Rejected";
         item.ApprovedByUserId = CurrentUserId();
@@ -978,11 +1030,13 @@ public sealed class LicensesController(
     {
         if (string.IsNullOrWhiteSpace(request.LicenseId))
             return BadRequest(new { error = "License ID is required for allocation" });
-        var item = await db.LicenseRequests.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+        var item = await db.LicenseRequests.FirstOrDefaultAsync(candidate =>
+            candidate.Id == id && candidate.PlantId == PlantScope.PlantId, cancellationToken);
         if (item is null) return NotFound(new { error = "Requisition not found" });
         if (item.Status != "Approved") return Conflict(new { error = "Request must be in Approved state to allocate a license" });
         var license = await db.SoftwareLicenses.FirstOrDefaultAsync(
-            candidate => candidate.Id == request.LicenseId && !candidate.IsDeleted, cancellationToken);
+            candidate => candidate.Id == request.LicenseId && !candidate.IsDeleted &&
+                candidate.PlantId == PlantScope.PlantId, cancellationToken);
         if (license is null) return NotFound(new { error = "License record not found" });
         if (license.AvailableCount <= 0) return Conflict(new { error = "No available seats remaining in this license record" });
         var assignment = new LicenseAssignment
@@ -1023,7 +1077,8 @@ public sealed class LicensesController(
     public async Task<IActionResult> ByAsset(string assetId, CancellationToken cancellationToken)
     {
         var licenses = await db.LicenseAssignments.AsNoTracking()
-            .Where(item => item.AssetId == assetId && item.License.PlantId == PlantScope.PlantId)
+            .Where(item => item.AssetId == assetId && item.PlantId == PlantScope.PlantId &&
+                item.License.PlantId == PlantScope.PlantId)
             .OrderByDescending(item => item.AssignmentDate)
             .Select(item => new
             {
@@ -1051,7 +1106,8 @@ public sealed class LicensesController(
     public async Task<IActionResult> ByEmployee(string employeeId, CancellationToken cancellationToken)
     {
         var licenses = await db.LicenseAssignments.AsNoTracking()
-            .Where(item => item.EmployeeId == employeeId && item.License.PlantId == PlantScope.PlantId)
+            .Where(item => item.EmployeeId == employeeId && item.PlantId == PlantScope.PlantId &&
+                item.License.PlantId == PlantScope.PlantId)
             .OrderByDescending(item => item.AssignmentDate)
             .Select(item => new
             {
@@ -1097,13 +1153,12 @@ public sealed class LicensesController(
     [HttpGet("reports/data")]
     public async Task<IActionResult> GetReport(
         [FromQuery(Name = "report_id")] string reportId = "license-inventory",
-        [FromQuery(Name = "plant_id")] string? plantId = null,
         [FromQuery] string? format = null,
         CancellationToken cancellationToken = default)
     {
         if (reportId == "plant-usage")
             return NotFound(new { error = "Plant-wise reports are not available in the Chennai-only system." });
-        var rows = await GetReportRowsAsync(reportId, plantId, cancellationToken);
+        var rows = await GetReportRowsAsync(reportId, cancellationToken);
         var columns = rows.Count == 0 ? Array.Empty<string>() :
             rows[0].GetType().GetProperties().Select(property => property.Name).ToArray();
         if (format == "csv")
@@ -1132,12 +1187,11 @@ public sealed class LicensesController(
     [HttpGet("reports/export/excel")]
     public async Task<IActionResult> ExportReport(
         [FromQuery(Name = "report_id")] string reportId = "license-inventory",
-        [FromQuery(Name = "plant_id")] string? plantId = null,
         CancellationToken cancellationToken = default)
     {
         if (reportId == "plant-usage")
             return NotFound(new { error = "Plant-wise reports are not available in the Chennai-only system." });
-        var rows = await GetReportRowsAsync(reportId, plantId, cancellationToken);
+        var rows = await GetReportRowsAsync(reportId, cancellationToken);
         using var workbook = new XLWorkbook();
         var worksheet = workbook.Worksheets.Add("Software Licenses");
         if (rows.Count > 0)
@@ -1161,16 +1215,15 @@ public sealed class LicensesController(
 
     private async Task<List<object>> GetReportRowsAsync(
         string reportId,
-        string? plantId,
         CancellationToken cancellationToken)
     {
         var licenses = db.SoftwareLicenses.AsNoTracking()
-            .Where(item => !item.IsDeleted && (plantId == null || plantId == "all" || item.PlantId == plantId));
+            .Where(item => !item.IsDeleted && item.PlantId == PlantScope.PlantId);
         return reportId switch
         {
             "employee-assignments" => await db.LicenseAssignments.Where(item =>
                     item.Status == "Active" && !item.License.IsDeleted &&
-                    (plantId == null || plantId == "all" || item.PlantId == plantId))
+                    item.PlantId == PlantScope.PlantId && item.License.PlantId == PlantScope.PlantId)
                 .OrderBy(item => item.Employee!.FullName)
                 .Select(item => (object)new
                 {
@@ -1187,7 +1240,7 @@ public sealed class LicensesController(
                 }).ToListAsync(cancellationToken),
             "device-assignments" => await db.LicenseAssignments.Where(item =>
                     item.Status == "Active" && item.AssetId != null && !item.License.IsDeleted &&
-                    (plantId == null || plantId == "all" || item.PlantId == plantId))
+                    item.PlantId == PlantScope.PlantId && item.License.PlantId == PlantScope.PlantId)
                 .OrderBy(item => item.Asset!.AssetNumber)
                 .Select(item => (object)new
                 {
@@ -1205,7 +1258,7 @@ public sealed class LicensesController(
                 }).ToListAsync(cancellationToken),
             "department-usage" => await db.LicenseAssignments.Where(item =>
                     item.Status == "Active" && !item.License.IsDeleted &&
-                    (plantId == null || plantId == "all" || item.PlantId == plantId))
+                    item.PlantId == PlantScope.PlantId && item.License.PlantId == PlantScope.PlantId)
                 .GroupBy(item => item.DepartmentId)
                 .Select(group => (object)new
                 {
@@ -1234,8 +1287,7 @@ public sealed class LicensesController(
                     item.AssignedCount, item.Cost, item.Status
                 }).ToListAsync(cancellationToken),
             "renewal-history" => await db.LicenseRenewals.Where(item =>
-                    item.License.PlantId == PlantScope.PlantId &&
-                    (plantId == null || plantId == "all" || item.License.PlantId == plantId))
+                    item.License.PlantId == PlantScope.PlantId)
                 .OrderByDescending(item => item.RenewalDate).Select(item => (object)new
                 {
                     item.License.LicenseCode, item.License.SoftwareName, item.RenewalDate,
@@ -1402,6 +1454,9 @@ public sealed class LicensesController(
     public sealed record RenewLicenseRequest(
         DateOnly? NewExpiryDate, decimal? Cost, string? VendorId,
         string? PoNumber, string? InvoiceNumber, string? Remarks);
+
+    /// <summary>Payload for approving or rejecting a software license renewal.</summary>
+    public sealed record ReviewLicenseRenewalApprovalRequest(string? Decision, string? Remarks);
 
     /// <summary>Payload for creating a software license request.</summary>
     public sealed record CreateLicenseRequest(

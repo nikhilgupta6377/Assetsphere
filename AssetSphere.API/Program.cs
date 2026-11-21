@@ -29,6 +29,8 @@ builder.Services.AddSingleton<MaintenanceApprovalLinkService>();
 builder.Services.AddScoped<NotificationAlertService>();
 builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection(SmtpSettings.SectionName));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<LicenseRenewalApprovalService>();
+builder.Services.AddHostedService<LicenseRenewalApprovalWorker>();
 builder.Services.AddScoped<MaintenanceTicketEmailService>();
 builder.Services.AddScoped<ITechnicalSpecificationService, TechnicalSpecificationService>();
 builder.Services.AddScoped<ITokenService, TokenService>();

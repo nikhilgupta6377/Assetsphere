@@ -48,6 +48,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<LicenseRenewal> LicenseRenewals { get; set; }
 
+    public virtual DbSet<LicenseRenewalApprovalRequest> LicenseRenewalApprovalRequests { get; set; }
+
     public virtual DbSet<LicenseRequest> LicenseRequests { get; set; }
 
     public virtual DbSet<Location> Locations { get; set; }
@@ -1036,6 +1038,59 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(d => d.Vendor).WithMany(p => p.LicenseRenewals)
                 .HasForeignKey(d => d.VendorId)
                 .HasConstraintName("FK_lr_vendor");
+        });
+
+        modelBuilder.Entity<LicenseRenewalApprovalRequest>(entity =>
+        {
+            entity.ToTable("license_renewal_approval_requests");
+
+            entity.HasIndex(item => new { item.LicenseId, item.ExpiryDate }, "UQ_license_renewal_approval_expiry")
+                .IsUnique();
+            entity.HasIndex(item => item.Status, "idx_license_renewal_approval_status");
+
+            entity.Property(item => item.Id)
+                .HasMaxLength(80)
+                .HasColumnName("id");
+            entity.Property(item => item.DecidedAt)
+                .HasPrecision(0)
+                .HasColumnName("decided_at");
+            entity.Property(item => item.DecisionByUserId)
+                .HasMaxLength(50)
+                .HasColumnName("decision_by_user_id");
+            entity.Property(item => item.DecisionRemarks)
+                .HasMaxLength(1000)
+                .HasColumnName("decision_remarks");
+            entity.Property(item => item.EmailError)
+                .HasMaxLength(1000)
+                .HasColumnName("email_error");
+            entity.Property(item => item.EmailSentTo)
+                .HasColumnType("nvarchar(max)")
+                .HasColumnName("email_sent_to");
+            entity.Property(item => item.EmailSentAt)
+                .HasPrecision(0)
+                .HasColumnName("email_sent_at");
+            entity.Property(item => item.ExpiryDate)
+                .HasColumnName("expiry_date");
+            entity.Property(item => item.LicenseId)
+                .HasMaxLength(80)
+                .HasColumnName("license_id");
+            entity.Property(item => item.RequestedAt)
+                .HasPrecision(0)
+                .HasColumnName("requested_at");
+            entity.Property(item => item.Status)
+                .HasMaxLength(20)
+                .HasDefaultValue("Pending")
+                .HasColumnName("status");
+
+            entity.HasOne(item => item.License)
+                .WithMany()
+                .HasForeignKey(item => item.LicenseId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_license_renewal_approval_license");
+            entity.HasOne(item => item.DecisionByUser)
+                .WithMany()
+                .HasForeignKey(item => item.DecisionByUserId)
+                .HasConstraintName("FK_license_renewal_approval_decision_user");
         });
 
         modelBuilder.Entity<LicenseRequest>(entity =>

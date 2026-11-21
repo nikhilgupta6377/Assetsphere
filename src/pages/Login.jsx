@@ -1,22 +1,18 @@
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { useState } from "react";
-import { Shield, Lock, Mail, ArrowRight, Check, AlertCircle, KeyRound } from "lucide-react";
+import { Shield, Lock, Mail, ArrowRight, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 const Login = () => {
   const { login } = useAuth();
-  const [email, setEmail] = useState("admin@dixon.demo");
-  const [password, setPassword] = useState("admin123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [forgotModal, setForgotModal] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetSuccess, setResetSuccess] = useState(false);
-  const demoAccounts = [
-    { role: "Super Admin", email: "admin@dixon.demo", pass: "admin123", plant: "Chennai Plant", desc: "System administration for Chennai Plant" },
-    { role: "IT Administrator", email: "it.admin@dixon.demo", pass: "itadmin123", plant: "Chennai Plant", desc: "Asset lifecycle, registration, and configurations" },
-    { role: "Approver", email: "approver@dixon.demo", pass: "approver123", plant: "Chennai Plant", desc: "Physical verification and discrepancy reports for Chennai Plant" }
-  ];
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
@@ -29,19 +25,14 @@ const Login = () => {
       setLoading(false);
     }
   };
-  const selectDemoAccount = (acc) => {
-    setEmail(acc.email);
-    setPassword(acc.pass);
-    setError(null);
-  };
   return /* @__PURE__ */ jsxs("div", { className: "min-h-screen bg-slate-900 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8", children: [
     /* @__PURE__ */ jsxs("div", { className: "sm:mx-auto sm:w-full sm:max-w-md text-center", children: [
       /* @__PURE__ */ jsx("div", { className: "inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-600 shadow-xl shadow-indigo-500/20 text-white mb-4", children: /* @__PURE__ */ jsx(Shield, { className: "w-8 h-8" }) }),
       /* @__PURE__ */ jsx("h1", { className: "text-2xl font-bold tracking-tight text-white", children: "AssetSphere Enterprise" }),
       /* @__PURE__ */ jsx("p", { className: "mt-1 text-xs text-slate-400", children: "Dixon Technologies \u2014 IT & Infrastructure Asset Lifecycle Management" })
     ] }),
-    /* @__PURE__ */ jsxs("div", { className: "mt-8 sm:mx-auto sm:w-full sm:max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-start", children: [
-      /* @__PURE__ */ jsxs("div", { className: "lg:col-span-6 bg-white py-8 px-6 sm:px-8 shadow-2xl rounded-2xl border border-slate-200", children: [
+    /* @__PURE__ */ jsxs("div", { className: "mt-8 sm:mx-auto sm:w-full sm:max-w-md", children: [
+      /* @__PURE__ */ jsxs("div", { className: "bg-white py-8 px-6 sm:px-8 shadow-2xl rounded-2xl border border-slate-200", children: [
         /* @__PURE__ */ jsxs("div", { className: "mb-6", children: [
           /* @__PURE__ */ jsx("h2", { className: "text-lg font-bold text-slate-900", children: "Sign in to your account" }),
           /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Use your enterprise email and assigned password" })
@@ -62,7 +53,7 @@ const Login = () => {
                   required: true,
                   value: email,
                   onChange: (e) => setEmail(e.target.value),
-                  placeholder: "name@dixon.demo",
+                  placeholder: "name@company.com",
                   className: "w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                 }
               )
@@ -86,11 +77,22 @@ const Login = () => {
               /* @__PURE__ */ jsx(
                 "input",
                 {
-                  type: "password",
+                  type: showPassword ? "text" : "password",
                   required: true,
                   value: password,
                   onChange: (e) => setPassword(e.target.value),
-                  className: "w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  className: "w-full pl-9 pr-10 py-2 text-sm border border-slate-300 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                }
+              ),
+              /* @__PURE__ */ jsx(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => setShowPassword(!showPassword),
+                  "aria-label": showPassword ? "Hide password" : "Show password",
+                  title: showPassword ? "Hide password" : "Show password",
+                  className: "absolute right-3 top-2.5 text-slate-400 hover:text-slate-600",
+                  children: /* @__PURE__ */ jsx(showPassword ? EyeOff : Eye, { className: "w-4 h-4" })
                 }
               )
             ] })
@@ -123,49 +125,6 @@ const Login = () => {
             }
           )
         ] })
-      ] }),
-      /* @__PURE__ */ jsxs("div", { className: "lg:col-span-6 bg-slate-950/80 rounded-2xl p-6 border border-slate-800 shadow-xl", children: [
-        /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between mb-4 pb-3 border-b border-slate-800", children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsxs("h3", { className: "text-sm font-bold text-white flex items-center gap-2", children: [
-              /* @__PURE__ */ jsx(KeyRound, { className: "w-4 h-4 text-indigo-400" }),
-              /* @__PURE__ */ jsx("span", { children: "Demo RBAC Test Credentials" })
-            ] }),
-            /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-400 mt-0.5", children: "Click any role to autofill login credentials:" })
-          ] }),
-          /* @__PURE__ */ jsx("span", { className: "text-[10px] bg-indigo-950 text-indigo-300 border border-indigo-800 px-2 py-0.5 rounded-full font-mono font-medium", children: "7 Roles" })
-        ] }),
-        /* @__PURE__ */ jsx("div", { className: "space-y-2 max-h-[440px] overflow-y-auto pr-1", children: demoAccounts.map((acc) => {
-          const isSelected = email === acc.email;
-          return /* @__PURE__ */ jsxs(
-            "div",
-            {
-              onClick: () => selectDemoAccount(acc),
-              className: `p-3 rounded-xl border text-left cursor-pointer transition-all ${isSelected ? "bg-indigo-600/15 border-indigo-500 text-white shadow-xs" : "bg-slate-900/60 border-slate-800 text-slate-300 hover:bg-slate-900 hover:border-slate-700"}`,
-              children: [
-                /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-                    /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-white", children: acc.role }),
-                    /* @__PURE__ */ jsx("span", { className: "text-[10px] px-1.5 py-0.2 rounded font-medium bg-slate-800 text-slate-300", children: acc.plant })
-                  ] }),
-                  isSelected && /* @__PURE__ */ jsx("span", { className: "w-4 h-4 rounded-full bg-indigo-600 flex items-center justify-center text-white", children: /* @__PURE__ */ jsx(Check, { className: "w-2.5 h-2.5" }) })
-                ] }),
-                /* @__PURE__ */ jsx("p", { className: "text-[11px] text-slate-400 mt-1 line-clamp-1", children: acc.desc }),
-                /* @__PURE__ */ jsxs("div", { className: "mt-2 flex items-center gap-3 text-[10px] font-mono text-slate-400 bg-slate-950/60 p-1.5 rounded-md border border-slate-800/80", children: [
-                  /* @__PURE__ */ jsxs("span", { className: "truncate", children: [
-                    "Email: ",
-                    /* @__PURE__ */ jsx("strong", { className: "text-indigo-300", children: acc.email })
-                  ] }),
-                  /* @__PURE__ */ jsxs("span", { children: [
-                    "Pass: ",
-                    /* @__PURE__ */ jsx("strong", { className: "text-indigo-300", children: acc.pass })
-                  ] })
-                ] })
-              ]
-            },
-            acc.email
-          );
-        }) })
       ] })
     ] }),
     forgotModal && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-xl shadow-2xl p-6 w-full max-w-md border border-slate-200", children: [
@@ -195,7 +154,7 @@ const Login = () => {
               type: "email",
               value: resetEmail,
               onChange: (e) => setResetEmail(e.target.value),
-              placeholder: "name@dixon.demo",
+              placeholder: "name@company.com",
               className: "w-full px-3 py-2 text-sm border border-slate-300 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
             }
           )

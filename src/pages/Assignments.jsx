@@ -8,7 +8,7 @@ import {
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 const Assignments = ({ onNavigate }) => {
-  const { user, selectedPlant } = useAuth();
+  const { user } = useAuth();
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("Active");
@@ -32,7 +32,6 @@ const Assignments = ({ onNavigate }) => {
     setLoading(true);
     try {
       const params = {};
-      if (selectedPlant !== "all") params.plant_id = selectedPlant;
       if (statusFilter !== "all") params.status = statusFilter;
       const res = await api.getAssignments(params);
       setAssignments(res.assignments || []);
@@ -61,7 +60,7 @@ const Assignments = ({ onNavigate }) => {
   useEffect(() => {
     loadAssignments();
     loadMetadata();
-  }, [statusFilter, selectedPlant]);
+  }, [statusFilter]);
   const handleAssignSubmit = async (e) => {
     e.preventDefault();
     if (!assignAssetId || !assignEmployeeId) return;
