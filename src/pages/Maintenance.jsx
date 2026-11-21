@@ -13,6 +13,7 @@ const Maintenance = ({ onNavigate }) => {
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [approvalFilter, setApprovalFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -40,6 +41,7 @@ const Maintenance = ({ onNavigate }) => {
       const params = {};
       if (selectedPlant !== "all") params.plant_id = selectedPlant;
       if (statusFilter !== "all") params.status = statusFilter;
+      if (approvalFilter !== "all") params.approval_status = approvalFilter;
       if (priorityFilter !== "all") params.priority = priorityFilter;
       const res = await api.getMaintenanceTickets(params);
       setTickets(res.tickets || []);
@@ -65,14 +67,14 @@ const Maintenance = ({ onNavigate }) => {
   useEffect(() => {
     loadTickets();
     loadMetadata();
-  }, [statusFilter, priorityFilter, selectedPlant]);
+  }, [statusFilter, approvalFilter, priorityFilter, selectedPlant]);
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (!createAssetId || !createDesc) return;
     setActionLoading(true);
     setActionError(null);
     try {
-      await api.createMaintenanceTicket({
+      const result = await api.createMaintenanceTicket({
         asset_id: createAssetId,
         problem_description: createDesc,
         priority: createPriority,
@@ -80,6 +82,9 @@ const Maintenance = ({ onNavigate }) => {
         vendor_id: createVendorId || null,
         spare_parts: createParts || null
       });
+      if (!result.approver_email_sent) {
+        alert(result.email_message || "Ticket created, but the approval email could not be sent.");
+      }
       setShowCreateModal(false);
       setCreateDesc("");
       setCreateParts("");
@@ -167,6 +172,20 @@ const Maintenance = ({ onNavigate }) => {
           )
         ] }),
         /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5", children: [
+          /* @__PURE__ */ jsx("span", { className: "font-semibold text-slate-700", children: "Approval:" }),
+          /* @__PURE__ */ jsxs("select", {
+            value: approvalFilter,
+            onChange: (e) => setApprovalFilter(e.target.value),
+            className: "px-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-white text-slate-700",
+            children: [
+              /* @__PURE__ */ jsx("option", { value: "all", children: "All Approvals" }),
+              /* @__PURE__ */ jsx("option", { value: "Pending", children: "Pending Approval" }),
+              /* @__PURE__ */ jsx("option", { value: "Approved", children: "Approved" }),
+              /* @__PURE__ */ jsx("option", { value: "Rejected", children: "Rejected" })
+            ]
+          })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5", children: [
           /* @__PURE__ */ jsx("span", { className: "font-semibold text-slate-700", children: "Priority:" }),
           /* @__PURE__ */ jsxs(
             "select",
@@ -214,12 +233,13 @@ const Maintenance = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Reported Date" }),
         /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Repair Cost" }),
         /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Status" }),
+        /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Approval" }),
         /* @__PURE__ */ jsx("th", { className: "py-3 px-4 text-right", children: "Actions" })
       ] }) }),
-      /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-slate-100", children: loading ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsxs("td", { colSpan: 9, className: "py-12 text-center text-slate-400", children: [
+      /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-slate-100", children: loading ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsxs("td", { colSpan: 10, className: "py-12 text-center text-slate-400", children: [
         /* @__PURE__ */ jsx("div", { className: "w-5 h-5 border-2 border-amber-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" }),
         /* @__PURE__ */ jsx("span", { children: "Loading maintenance records..." })
-      ] }) }) : filtered.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsxs("td", { colSpan: 9, className: "py-12 text-center text-slate-400", children: [
+      ] }) }) : filtered.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsxs("td", { colSpan: 10, className: "py-12 text-center text-slate-400", children: [
         /* @__PURE__ */ jsx(Wrench, { className: "w-8 h-8 text-slate-300 mx-auto mb-2" }),
         /* @__PURE__ */ jsx("p", { className: "font-semibold text-slate-700", children: "No maintenance tickets found" })
       ] }) }) : filtered.map((tkt) => /* @__PURE__ */ jsxs("tr", { className: "hover:bg-slate-50/80 transition-colors", children: [
@@ -253,6 +273,11 @@ const Maintenance = ({ onNavigate }) => {
           Number(tkt.repair_cost || 0).toLocaleString("en-IN")
         ] }),
         /* @__PURE__ */ jsx("td", { className: "py-3 px-4", children: /* @__PURE__ */ jsx(StatusBadge, { status: tkt.status, size: "sm" }) }),
+        /* @__PURE__ */ jsx("td", { className: "py-3 px-4", children: /* @__PURE__ */ jsxs("div", { className: "space-y-1", children: [
+          /* @__PURE__ */ jsx(StatusBadge, { status: tkt.approval_status === "Pending" ? "Pending Approval" : tkt.approval_status, size: "sm" }),
+          tkt.approval_status === "Pending" && tkt.approval_approver_user_id === user?.id && /* @__PURE__ */ jsx("button", { onClick: () => onNavigate(`/maintenance/approval/${tkt.id}`), className: "block text-[10px] font-semibold text-indigo-600 hover:underline", children: "Review" }),
+          tkt.approval_comments && /* @__PURE__ */ jsx("p", { className: "max-w-48 text-[10px] text-slate-500 truncate", title: tkt.approval_comments, children: tkt.approval_comments })
+        ] }) }),
         /* @__PURE__ */ jsx("td", { className: "py-3 px-4 text-right", children: /* @__PURE__ */ jsx(
           "button",
           {

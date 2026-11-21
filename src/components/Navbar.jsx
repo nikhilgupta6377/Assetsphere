@@ -15,21 +15,25 @@ const Navbar = ({
   currentPath,
   onOpenSearch,
   onOpenNotifications,
-  onNavigate
+  onNavigate,
+  unreadCount,
+  onUnreadCountChange
 }) => {
   const { user, logout, switchRole } = useAuth();
-  const [unreadCount, setUnreadCount] = useState(0);
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [demoAccounts, setDemoAccounts] = useState([]);
   useEffect(() => {
-    api.getNotifications().then((res) => setUnreadCount(res.unreadCount || 0)).catch(console.error);
+    if (!user) return;
+    const refreshUnreadCount = () => {
+      api.getNotifications()
+        .then((res) => onUnreadCountChange(res.unreadCount || 0))
+        .catch((err) => console.error("Failed to refresh notification count", err));
+    };
+    refreshUnreadCount();
     api.getDemoUsers().then((res) => setDemoAccounts(res.demoAccounts || [])).catch(console.error);
-    const interval = setInterval(() => {
-      api.getNotifications().then((res) => setUnreadCount(res.unreadCount || 0)).catch(() => {
-      });
-    }, 15e3);
+    const interval = setInterval(refreshUnreadCount, 15e3);
     return () => clearInterval(interval);
-  }, []);
+  }, [user?.id, onUnreadCountChange]);
   const pathSegments = currentPath.split("/").filter(Boolean);
   const breadcrumbs = pathSegments.length > 0 ? pathSegments.map((seg, i) => {
     const title = seg.charAt(0).toUpperCase() + seg.slice(1).replace(/-/g, " ");
@@ -83,6 +87,8 @@ const Navbar = ({
         "button",
         {
           onClick: onOpenNotifications,
+          title: "Notifications",
+          "aria-label": `Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ""}`,
           className: "relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors",
           children: [
             /* @__PURE__ */ jsx(Bell, { className: "w-4 h-4" }),

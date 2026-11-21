@@ -363,7 +363,11 @@ public sealed class AssetsController(
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Assets can only be created for Chennai Plant." });
         if (!await db.AssetCategories.AnyAsync(item => item.Id == body.CategoryId, cancellationToken))
             return BadRequest(new { error = "Asset category was not found." });
-        var referenceError = await ValidateAssetReferencesAsync(body.DepartmentId, body.LocationId, body.VendorId, body.ModelId, body.CategoryId, cancellationToken);
+        var departmentId = NormalizeOptionalId(body.DepartmentId);
+        var locationId = NormalizeOptionalId(body.LocationId);
+        var vendorId = NormalizeOptionalId(body.VendorId);
+        var modelId = NormalizeOptionalId(body.ModelId);
+        var referenceError = await ValidateAssetReferencesAsync(departmentId, locationId, vendorId, modelId, body.CategoryId, cancellationToken);
         if (referenceError is not null)
             return BadRequest(new { error = referenceError });
         if (!string.IsNullOrWhiteSpace(body.SerialNumber) &&
@@ -388,17 +392,17 @@ public sealed class AssetsController(
             Barcode = string.IsNullOrWhiteSpace(body.Barcode) ? null : body.Barcode.Trim(),
             Name = body.Name.Trim(),
             CategoryId = body.CategoryId,
-            ModelId = body.ModelId,
+            ModelId = modelId,
             Brand = body.Brand.Trim(),
             Model = body.Model.Trim(),
             PlantId = PlantScope.PlantId,
-            DepartmentId = body.DepartmentId,
-            LocationId = body.LocationId,
+            DepartmentId = departmentId,
+            LocationId = locationId,
             Status = "Available",
             Condition = body.Condition ?? "New",
             PurchaseDate = purchaseDate,
             PurchaseCost = body.PurchaseCost ?? 0m,
-            VendorId = body.VendorId,
+            VendorId = vendorId,
             PoNumber = body.PoNumber,
             InvoiceNumber = body.InvoiceNumber,
             WarrantyStart = body.WarrantyStart ?? purchaseDate,
@@ -446,7 +450,10 @@ public sealed class AssetsController(
             return NotFound(new { error = "Asset not found" });
         if (body.PlantId is not null && body.PlantId != PlantScope.PlantId)
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Assets cannot be moved to another plant." });
-        var referenceError = await ValidateAssetReferencesAsync(body.DepartmentId, body.LocationId, body.VendorId, null, asset.CategoryId, cancellationToken);
+        var departmentId = body.DepartmentId is null ? asset.DepartmentId : NormalizeOptionalId(body.DepartmentId);
+        var locationId = body.LocationId is null ? asset.LocationId : NormalizeOptionalId(body.LocationId);
+        var vendorId = body.VendorId is null ? asset.VendorId : NormalizeOptionalId(body.VendorId);
+        var referenceError = await ValidateAssetReferencesAsync(departmentId, locationId, vendorId, null, asset.CategoryId, cancellationToken);
         if (referenceError is not null)
             return BadRequest(new { error = referenceError });
         if (body.SerialNumber is not null &&
@@ -454,12 +461,12 @@ public sealed class AssetsController(
             return BadRequest(new { error = "Serial number is already assigned to another asset." });
 
         asset.Name = body.Name ?? asset.Name;
-        asset.DepartmentId = body.DepartmentId ?? asset.DepartmentId;
-        asset.LocationId = body.LocationId ?? asset.LocationId;
+        asset.DepartmentId = departmentId;
+        asset.LocationId = locationId;
         asset.Condition = body.Condition ?? asset.Condition;
         asset.PurchaseDate = body.PurchaseDate ?? asset.PurchaseDate;
         asset.PurchaseCost = body.PurchaseCost ?? asset.PurchaseCost;
-        asset.VendorId = body.VendorId ?? asset.VendorId;
+        asset.VendorId = vendorId;
         asset.PoNumber = body.PoNumber ?? asset.PoNumber;
         asset.InvoiceNumber = body.InvoiceNumber ?? asset.InvoiceNumber;
         asset.WarrantyStart = body.WarrantyStart ?? asset.WarrantyStart;
@@ -543,6 +550,9 @@ public sealed class AssetsController(
 
     private IQueryable<Asset> ChennaiAssets() =>
         db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted);
+
+    private static string? NormalizeOptionalId(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private async Task<string?> ValidateAssetReferencesAsync(
         string? departmentId,

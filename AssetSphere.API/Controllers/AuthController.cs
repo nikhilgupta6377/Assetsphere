@@ -19,7 +19,7 @@ public sealed class AuthController(
     [
         new { email = "admin@dixon.demo", pass = "admin123", role = "Super Admin", plant = "Chennai Plant", desc = "System administration for Chennai Plant" },
         new { email = "it.admin@dixon.demo", pass = "itadmin123", role = "IT Administrator", plant = "Chennai Plant", desc = "Asset lifecycle management, registration, and configurations" },
-        new { email = "auditor@dixon.demo", pass = "auditor123", role = "Auditor", plant = "Chennai Plant", desc = "Physical verification and discrepancy reports for Chennai Plant" }
+        new { email = "approver@dixon.demo", pass = "approver123", role = "Approver", plant = "Chennai Plant", desc = "Physical verification and discrepancy reports for Chennai Plant" }
     ];
 
     [HttpGet("demo-users")]
@@ -28,14 +28,14 @@ public sealed class AuthController(
     {
         var users = await db.Users
             .Where(user => user.PlantId == PlantScope.PlantId ||
-                (user.PlantId == null && (user.Role == "Super Admin" || user.Role == "Auditor")))
+                (user.PlantId == null && (user.Role == "Super Admin" || user.Role == "Approver")))
             .OrderBy(user => user.Role == "Super Admin" ? 1 :
                 user.Role == "IT Administrator" ? 2 :
                 user.Role == "IT Manager" ? 3 :
                 user.Role == "IT Engineer" ? 4 :
                 user.Role == "Store Manager" ? 5 :
                 user.Role == "Employee" ? 6 :
-                user.Role == "Auditor" ? 7 : 8)
+                user.Role == "Approver" ? 7 : 8)
             .Select(user => new
             {
                 user.Id,
@@ -73,7 +73,7 @@ public sealed class AuthController(
         }
 
         if (user.PlantId != PlantScope.PlantId &&
-            !(user.PlantId is null && (user.Role == "Super Admin" || user.Role == "Auditor")))
+            !(user.PlantId is null && (user.Role == "Super Admin" || user.Role == "Approver")))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "This account is not authorized for the Chennai-only system." });
         }
@@ -108,7 +108,7 @@ public sealed class AuthController(
         var user = await db.Users
             .Where(candidate => candidate.Id == id &&
                 (candidate.PlantId == PlantScope.PlantId ||
-                 (candidate.PlantId == null && (candidate.Role == "Super Admin" || candidate.Role == "Auditor"))))
+                 (candidate.PlantId == null && (candidate.Role == "Super Admin" || candidate.Role == "Approver"))))
             .Select(candidate => new
             {
                 candidate.Id,

@@ -54,6 +54,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<MaintenanceTicket> MaintenanceTickets { get; set; }
 
+    public virtual DbSet<MaintenanceApprovalSetting> MaintenanceApprovalSettings { get; set; }
+
     public virtual DbSet<Notification> Notifications { get; set; }
 
     public virtual DbSet<Plant> Plants { get; set; }
@@ -1188,6 +1190,7 @@ public partial class ApplicationDbContext : DbContext
             entity.HasIndex(e => e.TicketNumber, "UQ_maintenance_ticket_number").IsUnique();
 
             entity.HasIndex(e => e.AssetId, "idx_maintenance_asset");
+            entity.HasIndex(e => e.ApprovalStatus, "idx_maintenance_approval_status");
 
             entity.Property(e => e.Id)
                 .HasMaxLength(50)
@@ -1203,6 +1206,34 @@ public partial class ApplicationDbContext : DbContext
                 .HasPrecision(0)
                 .HasDefaultValueSql("(sysdatetime())")
                 .HasColumnName("created_at");
+            entity.Property(e => e.ApprovalStatus)
+                .HasMaxLength(20)
+                .HasDefaultValue("Approved")
+                .HasColumnName("approval_status");
+            entity.Property(e => e.ApprovalApproverUserId)
+                .HasMaxLength(50)
+                .HasColumnName("approval_approver_user_id");
+            entity.Property(e => e.ApprovalApproverEmail)
+                .HasMaxLength(254)
+                .HasColumnName("approval_approver_email");
+            entity.Property(e => e.ApprovalTokenHash)
+                .HasMaxLength(64)
+                .HasColumnName("approval_token_hash");
+            entity.Property(e => e.ApprovalTokenExpiresAt)
+                .HasPrecision(0)
+                .HasColumnName("approval_token_expires_at");
+            entity.Property(e => e.ApprovalComments)
+                .HasMaxLength(2000)
+                .HasColumnName("approval_comments");
+            entity.Property(e => e.ApprovalDecisionByUserId)
+                .HasMaxLength(50)
+                .HasColumnName("approval_decision_by_user_id");
+            entity.Property(e => e.ApprovalDecisionByEmail)
+                .HasMaxLength(254)
+                .HasColumnName("approval_decision_by_email");
+            entity.Property(e => e.ApprovalDecidedAt)
+                .HasPrecision(0)
+                .HasColumnName("approval_decided_at");
             entity.Property(e => e.Priority)
                 .HasMaxLength(20)
                 .HasDefaultValue("Medium")
@@ -1248,6 +1279,26 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(d => d.Vendor).WithMany(p => p.MaintenanceTickets)
                 .HasForeignKey(d => d.VendorId)
                 .HasConstraintName("FK_maint_vendor");
+        });
+
+        modelBuilder.Entity<MaintenanceApprovalSetting>(entity =>
+        {
+            entity.ToTable("maintenance_approval_settings");
+
+            entity.HasKey(item => item.PlantId);
+
+            entity.Property(item => item.PlantId)
+                .HasMaxLength(50)
+                .HasColumnName("plant_id");
+            entity.Property(item => item.ApproverEmail)
+                .HasMaxLength(254)
+                .HasColumnName("approver_email");
+            entity.Property(item => item.UpdatedByUserId)
+                .HasMaxLength(50)
+                .HasColumnName("updated_by_user_id");
+            entity.Property(item => item.UpdatedAt)
+                .HasPrecision(0)
+                .HasColumnName("updated_at");
         });
 
         modelBuilder.Entity<Notification>(entity =>

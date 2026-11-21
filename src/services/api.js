@@ -55,6 +55,7 @@ const api = {
   createCategory: (data) => request("/meta/categories", { method: "POST", body: JSON.stringify(data) }),
   getModels: (categoryId) => request(`/meta/models${categoryId ? `?category_id=${categoryId}` : ""}`),
   getEmployees: (plantId) => request(`/meta/employees${plantId ? `?plant_id=${plantId}` : ""}`),
+  createEmployee: (data) => request("/meta/employees", { method: "POST", body: JSON.stringify(data) }),
   getVendors: () => request("/meta/vendors"),
   createVendor: (data) => request("/meta/vendors", { method: "POST", body: JSON.stringify(data) }),
   // Assets
@@ -107,6 +108,21 @@ const api = {
   },
   createMaintenanceTicket: (data) => request("/maintenance", { method: "POST", body: JSON.stringify(data) }),
   updateMaintenanceTicket: (id, data) => request(`/maintenance/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  getMaintenanceApprovalSettings: () => request("/maintenance/approval-settings"),
+  updateMaintenanceApprovalSettings: (approverEmail) => request("/maintenance/approval-settings", {
+    method: "PUT",
+    body: JSON.stringify({ approver_email: approverEmail })
+  }),
+  getMaintenanceTicketApproval: (id) => request(`/maintenance/${id}/approval`),
+  reviewMaintenanceTicketApproval: (id, data) => request(`/maintenance/${id}/approval`, {
+    method: "POST",
+    body: JSON.stringify(data)
+  }),
+  getMaintenanceTicketApprovalByLink: (id, token) => request(`/maintenance/${id}/approval-link?token=${encodeURIComponent(token)}`),
+  reviewMaintenanceTicketApprovalByLink: (id, data) => request(`/maintenance/${id}/approval-link`, {
+    method: "POST",
+    body: JSON.stringify(data)
+  }),
   // Procurement
   getPurchaseOrders: (params = {}) => {
     const query = new URLSearchParams(params).toString();

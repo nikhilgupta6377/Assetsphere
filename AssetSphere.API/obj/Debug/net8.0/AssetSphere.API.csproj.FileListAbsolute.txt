@@ -174,3 +174,41 @@ C:\Users\HP\.copilot\session-state\8fc222e5-4e90-4a6b-a4f7-d9b2fda4ef8c\files\bu
 C:\Users\HP\.copilot\session-state\8fc222e5-4e90-4a6b-a4f7-d9b2fda4ef8c\files\build-check\AssetSphere.API.runtimeconfig.json
 C:\Users\HP\.copilot\session-state\8fc222e5-4e90-4a6b-a4f7-d9b2fda4ef8c\files\build-check\AssetSphere.API.dll
 C:\Users\HP\.copilot\session-state\8fc222e5-4e90-4a6b-a4f7-d9b2fda4ef8c\files\build-check\AssetSphere.API.pdb
+C:\Users\HP\.copilot\session-state\12b28110-c312-46f7-8829-2dda3f6169be\approval-build-isolated\bin\appsettings.Development.json
+C:\Users\HP\.copilot\session-state\12b28110-c312-46f7-8829-2dda3f6169be\approval-build-isolated\bin\appsettings.json
+C:\Users\HP\.copilot\session-state\12b28110-c312-46f7-8829-2dda3f6169be\approval-build-isolated\bin\dotnet-tools.json
+C:\Users\HP\.copilot\session-state\12b28110-c312-46f7-8829-2dda3f6169be\approval-build-isolated\bin\AssetSphere.API.staticwebassets.endpoints.json
+C:\Users\HP\.copilot\session-state\12b28110-c312-46f7-8829-2dda3f6169be\approval-build-isolated\bin\AssetSphere.API.deps.json
+C:\Users\HP\.copilot\session-state\12b28110-c312-46f7-8829-2dda3f6169be\approval-build-isolated\bin\AssetSphere.API.runtimeconfig.json
+C:\Users\HP\.copilot\session-state\12b28110-c312-46f7-8829-2dda3f6169be\approval-build-isolated\bin\AssetSphere.API.dll
+C:\Users\HP\.copilot\session-state\12b28110-c312-46f7-8829-2dda3f6169be\approval-build-isolated\bin\AssetSphere.API.pdb
+C:\Users\HP\Downloads\assetsphere (2)\AssetSphere.API\bin\Debug\net8.0\MailKit.dll
+C:\Users\HP\Downloads\assetsphere (2)\AssetSphere.API\bin\Debug\net8.0\MimeKit.Core.dll
+C:\Users\HP\Downloads\assetsphere (2)\AssetSphere.API\bin\Debug\net8.0\System.Formats.Asn1.dll
+C:\Users\HP\.copilot\session-state\53b9c99c-3624-4b57-8539-e0479ce0ac15\files\smtp-build\appsettings.Development.json
+C:\Users\HP\.copilot\session-state\53b9c99c-3624-4b57-8539-e0479ce0ac15\files\smtp-build\appsettings.json
+C:\Users\HP\.copilot\session-state\53b9c99c-3624-4b57-8539-e0479ce0ac15\files\smtp-build\dotnet-tools.json
+C:\Users\HP\.copilot\session-state\53b9c99c-3624-4b57-8539-e0479ce0ac15\files\smtp-build\AssetSphere.API.staticwebassets.endpoints.json
+C:\Users\HP\.copilot\session-state\53b9c99c-3624-4b57-8539-e0479ce0ac15\files\smtp-build\AssetSphere.API.exe
+C:\Users\HP\.copilot\session-state\53b9c99c-3624-4b57-8539-e0479ce0ac15\files\smtp-build\AssetSphere.API.deps.json
+C:\Users\HP\.copilot\session-state\53b9c99c-3624-4b57-8539-e0479ce0ac15\files\smtp-build\AssetSphere.API.runtimeconfig.json
+C:\Users\HP\.copilot\session-state\53b9c99c-3624-4b57-8539-e0479ce0ac15\files\smtp-build\AssetSphere.API.dll
+C:\Users\HP\.copilot\session-state\53b9c99c-3624-4b57-8539-e0479ce0ac15\files\smtp-build\AssetSphere.API.pdb
+C:\Users\HP\AppData\Local\Temp\assetsphere-employee-api-build\appsettings.Development.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-employee-api-build\appsettings.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-employee-api-build\dotnet-tools.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-employee-api-build\AssetSphere.API.staticwebassets.endpoints.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-employee-api-build\AssetSphere.API.exe
+C:\Users\HP\AppData\Local\Temp\assetsphere-employee-api-build\AssetSphere.API.deps.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-employee-api-build\AssetSphere.API.runtimeconfig.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-employee-api-build\AssetSphere.API.dll
+C:\Users\HP\AppData\Local\Temp\assetsphere-employee-api-build\AssetSphere.API.pdb
+C:\Users\HP\AppData\Local\Temp\assetsphere-approver-check\appsettings.Development.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-approver-check\appsettings.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-approver-check\dotnet-tools.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-approver-check\AssetSphere.API.staticwebassets.endpoints.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-approver-check\AssetSphere.API.exe
+C:\Users\HP\AppData\Local\Temp\assetsphere-approver-check\AssetSphere.API.deps.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-approver-check\AssetSphere.API.runtimeconfig.json
+C:\Users\HP\AppData\Local\Temp\assetsphere-approver-check\AssetSphere.API.dll
+C:\Users\HP\AppData\Local\Temp\assetsphere-approver-check\AssetSphere.API.pdb

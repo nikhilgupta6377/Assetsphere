@@ -164,6 +164,7 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
                 problem_description = ticket.ProblemDescription,
                 ticket.Priority,
                 ticket.Status,
+                approval_status = ticket.ApprovalStatus,
                 ticket.ReportedDate,
                 asset_number = ticket.Asset.AssetNumber,
                 asset_name = ticket.Asset.Name,
@@ -199,7 +200,7 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
                 log.EntityType == "LicenseRequest" && db.LicenseRequests.Any(item => item.Id == log.EntityId && item.PlantId == PlantScope.PlantId) ||
                 log.EntityType == "Location" && db.Locations.Any(item => item.Id == log.EntityId && item.PlantId == PlantScope.PlantId) ||
                 log.EntityType == "User" && db.Users.Any(user => user.Id == log.EntityId &&
-                    (user.PlantId == PlantScope.PlantId || user.PlantId == null && (user.Role == "Super Admin" || user.Role == "Auditor"))) ||
+                    (user.PlantId == PlantScope.PlantId || user.PlantId == null && (user.Role == "Super Admin" || user.Role == "Approver"))) ||
                 log.EntityType == "Category" || log.EntityType == "SoftwareCategory" || log.EntityType == "Vendor")
             .OrderByDescending(log => log.Timestamp)
             .Take(8)

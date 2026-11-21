@@ -553,7 +553,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
           /* @__PURE__ */ jsx("th", { className: "py-2.5 px-4", children: "Verification Status" }),
           /* @__PURE__ */ jsx("th", { className: "py-2.5 px-4", children: "Scanned Date" }),
           /* @__PURE__ */ jsx("th", { className: "py-2.5 px-4", children: "Condition" }),
-          /* @__PURE__ */ jsx("th", { className: "py-2.5 px-4", children: "Auditor Notes" })
+          /* @__PURE__ */ jsx("th", { className: "py-2.5 px-4", children: "Approver Notes" })
         ] }) }),
         /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-slate-100", children: auditHistory.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 5, className: "py-8 text-center text-slate-400", children: "No physical audit verifications logged for this asset." }) }) : auditHistory.map((ai) => /* @__PURE__ */ jsxs("tr", { className: "hover:bg-slate-50", children: [
           /* @__PURE__ */ jsxs("td", { className: "py-3 px-4 font-medium text-slate-900", children: [

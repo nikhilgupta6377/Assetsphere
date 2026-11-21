@@ -11,7 +11,12 @@ namespace AssetSphere.API.Controllers;
 [ApiController]
 [Route("api/assignments")]
 [Authorize]
-public sealed class AssignmentsController(ApplicationDbContext db, IActivityService activity) : ControllerBase
+public sealed class AssignmentsController(
+    ApplicationDbContext db,
+    IActivityService activity,
+    MaintenanceTicketNumberService ticketNumbers,
+    MaintenanceTicketEmailService ticketEmail,
+    MaintenanceApprovalLinkService approvalLinks) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetAssignments(
@@ -156,27 +161,84 @@ public sealed class AssignmentsController(ApplicationDbContext db, IActivityServ
         asset.CurrentCustodian = null;
         asset.LocationId = locationId ?? asset.LocationId;
         asset.UpdatedAt = DateTime.UtcNow;
+        string? maintenanceTicketNumber = null;
+        string? approverEmail = null;
+        string? maintenanceProblem = null;
+        string? approvalLinkUrl = null;
         if (newStatus == "Under Maintenance")
         {
-            var year = DateTime.UtcNow.Year;
-            var count = await db.MaintenanceTickets.CountAsync(ticket =>
-                ticket.TicketNumber.StartsWith($"TKT-{year}-"), cancellationToken);
+            var approvalSetting = await db.MaintenanceApprovalSettings
+                .FirstOrDefaultAsync(item => item.PlantId == PlantScope.PlantId, cancellationToken);
+            if (approvalSetting is null)
+                return Conflict(new { error = "Configure a maintenance approver in Settings before generating a maintenance ticket." });
+
+            var approver = await db.Users
+                .Where(item => item.Email.ToLower() == approvalSetting.ApproverEmail.ToLower() &&
+                    (item.PlantId == PlantScope.PlantId || item.Role == "Super Admin"))
+                .Select(item => new { item.Id, item.Email })
+                .FirstOrDefaultAsync(cancellationToken);
+            var approverEmployeeExists = await db.Employees.AnyAsync(item =>
+                item.Email.ToLower() == approvalSetting.ApproverEmail.ToLower() &&
+                item.PlantId == PlantScope.PlantId &&
+                item.Status == "Active",
+                cancellationToken);
+            if (approver is null && !approverEmployeeExists)
+                return Conflict(new { error = "The configured approver must be an active employee in this plant or an assigned portal user. Update the approver in Settings." });
+
+            var ticketId = $"maint-{Guid.NewGuid():N}";
+            maintenanceTicketNumber = await ticketNumbers.NextAsync(DateTime.UtcNow.Year, cancellationToken);
+            maintenanceProblem = $"Automated ticket generated on asset return. Issue reported: {body.ReturnRemarks ?? "Needs repair inspection"}";
+            approverEmail = approvalSetting.ApproverEmail;
+            var approvalLink = approvalLinks.Issue(ticketId);
+            approvalLinkUrl = approvalLink.Url;
             db.MaintenanceTickets.Add(new MaintenanceTicket
             {
-                Id = $"maint-{Guid.NewGuid():N}",
-                TicketNumber = $"TKT-{year}-{count + 1001:D5}",
+                Id = ticketId,
+                TicketNumber = maintenanceTicketNumber,
                 AssetId = asset.Id,
                 ReportedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)!,
-                ProblemDescription = $"Automated ticket generated on asset return. Issue reported: {body.ReturnRemarks ?? "Needs repair inspection"}",
+                ProblemDescription = maintenanceProblem,
                 Priority = "Medium",
                 ReportedDate = DateOnly.FromDateTime(DateTime.UtcNow),
                 Status = "Open",
+                ApprovalStatus = "Pending",
+                ApprovalApproverUserId = approver?.Id,
+                ApprovalApproverEmail = approverEmail,
+                ApprovalTokenHash = approvalLink.TokenHash,
+                ApprovalTokenExpiresAt = approvalLink.ExpiresAt,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
             });
+            if (approver is not null)
+            {
+                db.Notifications.Add(new Notification
+                {
+                    Id = $"notif-{Guid.NewGuid():N}",
+                    UserId = approver.Id,
+                    Title = "Maintenance Ticket Awaiting Approval",
+                    Message = $"{maintenanceTicketNumber}: {asset.AssetNumber} flagged for maintenance (Medium priority)",
+                    Type = "warning",
+                    Link = $"/maintenance/approval/{ticketId}#plant-chennai",
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
         }
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        EmailSendResult? emailResult = null;
+        if (maintenanceTicketNumber is not null && approverEmail is not null &&
+            maintenanceProblem is not null && approvalLinkUrl is not null)
+        {
+            emailResult = await ticketEmail.SendForApprovalAsync(
+                approverEmail,
+                maintenanceTicketNumber,
+                asset.AssetNumber,
+                "Medium",
+                maintenanceProblem,
+                approvalLinkUrl,
+                cancellationToken);
+        }
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
         await activity.LogAsync(userId, User.Identity?.Name ?? userId, "ASSET_RETURNED",
@@ -188,7 +250,14 @@ public sealed class AssignmentsController(ApplicationDbContext db, IActivityServ
         await activity.NotifyAsync(null, "Asset Returned & Restocked",
             $"{asset.AssetNumber} was returned by {assignment.Employee.FullName}. Status: {newStatus}",
             "info", $"/inventory/{asset.Id}", cancellationToken);
-        return Ok(new { success = true, message = "Asset successfully returned and status updated." });
+        return Ok(new
+        {
+            success = true,
+            message = "Asset successfully returned and status updated.",
+            maintenance_ticket_number = maintenanceTicketNumber,
+            approver_email_sent = emailResult?.Succeeded,
+            email_message = emailResult?.ErrorMessage
+        });
     }
 
     private static bool Filter(string? value) =>

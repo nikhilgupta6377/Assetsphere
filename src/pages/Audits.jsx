@@ -120,7 +120,7 @@ const Audits = ({ onNavigate }) => {
       setActionLoading(false);
     }
   };
-  const canAudit = user?.role === "Super Admin" || user?.role === "Auditor" || user?.role === "IT Administrator";
+  const canAudit = user?.role === "Super Admin" || user?.role === "Approver" || user?.role === "IT Administrator";
   return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
       /* @__PURE__ */ jsxs("div", { children: [
@@ -161,7 +161,7 @@ const Audits = ({ onNavigate }) => {
             /* @__PURE__ */ jsxs("span", { className: "text-xs text-slate-500", children: [
               "Plant: ",
               activeSession.session.plant_name,
-              " \xB7 Auditor: ",
+              " \xB7 Approver: ",
               activeSession.session.auditor_name
             ] })
           ] }),
@@ -252,7 +252,7 @@ const Audits = ({ onNavigate }) => {
             )
           ] }),
           /* @__PURE__ */ jsxs("div", { className: "sm:col-span-3", children: [
-            /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-700 mb-1", children: "Auditor Notes" }),
+            /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-semibold text-slate-700 mb-1", children: "Approver Notes" }),
             /* @__PURE__ */ jsx(
               "input",
               {
@@ -315,7 +315,7 @@ const Audits = ({ onNavigate }) => {
           /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Audit ID" }),
           /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Audit Title" }),
           /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Plant" }),
-          /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Auditor" }),
+          /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Approver" }),
           /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Start Date" }),
           /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Verified / Expected" }),
           /* @__PURE__ */ jsx("th", { className: "py-3 px-4", children: "Discrepancies" }),
