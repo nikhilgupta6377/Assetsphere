@@ -26,12 +26,12 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 const Sidebar = ({ currentPath, onNavigate }) => {
   const { user, logout } = useAuth();
   const [openSections, setOpenSections] = useState(() => ({
-    assets: ["/inventory", "/assignments", "/maintenance", "/procurement", "/reports"].some((p) => currentPath.startsWith(p)),
+    assets: ["/inventory", "/in-stock", "/in-use", "/assignments", "/maintenance", "/procurement", "/reports"].some((p) => currentPath.startsWith(p)),
     licenses: currentPath.startsWith("/licenses"),
     admin: ["/locations", "/employees", "/vendors", "/categories", "/activity", "/settings"].some((p) => currentPath.startsWith(p))
   }));
   useEffect(() => {
-    if (["/inventory", "/assignments", "/maintenance", "/procurement", "/reports"].some((p) => currentPath.startsWith(p))) {
+    if (["/inventory", "/in-stock", "/in-use", "/assignments", "/maintenance", "/procurement", "/reports"].some((p) => currentPath.startsWith(p))) {
       setOpenSections((prev) => ({ ...prev, assets: true }));
     } else if (currentPath.startsWith("/licenses")) {
       setOpenSections((prev) => ({ ...prev, licenses: true }));
@@ -45,18 +45,22 @@ const Sidebar = ({ currentPath, onNavigate }) => {
       [sectionId]: !prev[sectionId]
     }));
   };
-  const assetGroup = {
-    id: "assets",
-    name: "Hardware Assets",
-    icon: Package,
-    items: [
-      { id: "asset-inventory", name: "Asset Inventory", path: "/inventory", icon: Laptop },
-      { id: "asset-assignments", name: "Custody & Allocations", path: "/assignments", icon: UserCheck, roles: ["Super Admin", "IT Administrator", "IT Engineer", "Store Manager", "Employee"] },
-      { id: "asset-maintenance", name: "Maintenance & Tickets", path: "/maintenance", icon: Wrench, roles: ["Super Admin", "IT Administrator", "IT Manager", "IT Engineer", "Store Manager"] },
-      { id: "asset-procurement", name: "Procurement & Orders", path: "/procurement", icon: ShoppingBag, roles: ["Super Admin", "IT Administrator", "Store Manager", "IT Manager"] },
-      { id: "asset-reports", name: "Hardware Reports", path: "/reports", icon: BarChart3, roles: ["Super Admin", "IT Administrator", "IT Manager", "Approver"] }
-    ]
-  };
+
+const assetGroup = {
+  id: "assets",
+  name: "Hardware Assets",
+  icon: Package,
+  items: [
+    { id: "asset-inventory", name: "Asset Inventory", path: "/inventory", icon: Laptop },
+    { id: "asset-in-stock", name: "Available In Stock", path: "/in-stock", icon: Package },
+    { id: "asset-in-use", name: "Assets In Use", path: "/in-use", icon: UserCheck },
+    { id: "asset-assignments", name: "Custody & Allocations", path: "/assignments", icon: UserCheck, roles: ["Super Admin", "IT Administrator", "IT Engineer", "Store Manager", "Employee"] },
+    { id: "asset-maintenance", name: "Maintenance & Tickets", path: "/maintenance", icon: Wrench, roles: ["Super Admin", "IT Administrator", "IT Manager", "IT Engineer", "Store Manager"] },
+    { id: "asset-procurement", name: "Procurement & Orders", path: "/procurement", icon: ShoppingBag, roles: ["Super Admin", "IT Administrator", "Store Manager", "IT Manager"] },
+    { id: "asset-reports", name: "Hardware Reports", path: "/reports", icon: BarChart3, roles: ["Super Admin", "IT Administrator", "IT Manager", "Approver"] }
+  ]
+};
+
   const licenseGroup = {
     id: "licenses",
     name: "Software Licenses",
