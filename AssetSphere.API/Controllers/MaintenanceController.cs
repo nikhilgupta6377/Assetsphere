@@ -75,7 +75,7 @@ public sealed class MaintenanceController(
     }
 
     [HttpGet("approval-settings")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> GetApprovalSettings(CancellationToken cancellationToken)
     {
         var setting = await db.MaintenanceApprovalSettings
@@ -92,7 +92,7 @@ public sealed class MaintenanceController(
     }
 
     [HttpPut("approval-settings")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> UpdateApprovalSettings(
         [FromBody] ApprovalSettingsBody body,
         CancellationToken cancellationToken)
@@ -105,7 +105,7 @@ public sealed class MaintenanceController(
 
         var approverUser = await db.Users.FirstOrDefaultAsync(user =>
             user.Email.ToLower() == email.ToLower() &&
-            (user.PlantId == PlantScope.PlantId || user.Role == "Super Admin"),
+            (user.PlantId == PlantScope.PlantId || user.Role == "Admin"),
             cancellationToken);
         var approverEmployee = await db.Employees.FirstOrDefaultAsync(employee =>
             employee.Email.ToLower() == email.ToLower() &&
@@ -201,7 +201,7 @@ public sealed class MaintenanceController(
     }
 
     [HttpPost]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer,Store Manager")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager")]
     public async Task<IActionResult> CreateTicket([FromBody] CreateTicketBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.AssetId) || string.IsNullOrWhiteSpace(body.ProblemDescription))
@@ -220,7 +220,7 @@ public sealed class MaintenanceController(
             return Conflict(new { error = "Configure a maintenance approver in Settings before creating tickets." });
         var approverUser = await db.Users
             .Where(item => item.Email.ToLower() == approvalSetting.ApproverEmail.ToLower() &&
-                (item.PlantId == PlantScope.PlantId || item.Role == "Super Admin"))
+                (item.PlantId == PlantScope.PlantId || item.Role == "Admin"))
             .Select(item => new { item.Id, item.Email })
             .FirstOrDefaultAsync(cancellationToken);
         var approverEmployeeExists = await db.Employees.AnyAsync(item =>
@@ -577,7 +577,7 @@ public sealed class MaintenanceController(
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
     public async Task<IActionResult> UpdateTicket(string id, [FromBody] UpdateTicketBody body, CancellationToken cancellationToken)
     {
         var ticket = await db.MaintenanceTickets.FirstOrDefaultAsync(item =>

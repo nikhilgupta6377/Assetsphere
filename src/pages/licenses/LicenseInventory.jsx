@@ -218,7 +218,7 @@ const LicenseInventory = ({ onNavigate }) => {
             ]
           }
         ),
-        ["Super Admin", "IT Administrator"].includes(user?.role || "") && /* @__PURE__ */ jsxs(
+        ["Admin", "IT Support"].includes(user?.role || "") && /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: handleOpenAdd,
@@ -360,7 +360,7 @@ const LicenseInventory = ({ onNavigate }) => {
                 children: /* @__PURE__ */ jsx(Eye, { className: "w-3.5 h-3.5" })
               }
             ),
-            ["Super Admin", "IT Administrator", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsx(
+            ["Admin", "IT Support", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsx(
               "button",
               {
                 onClick: () => handleRevealKey(lic.id),
@@ -369,7 +369,7 @@ const LicenseInventory = ({ onNavigate }) => {
                 children: isRevealed ? /* @__PURE__ */ jsx(EyeOff, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ jsx(KeyRound, { className: "w-3.5 h-3.5" })
               }
             ),
-            ["Super Admin", "IT Administrator"].includes(user?.role || "") && /* @__PURE__ */ jsxs(Fragment, { children: [
+            ["Admin", "IT Support"].includes(user?.role || "") && /* @__PURE__ */ jsxs(Fragment, { children: [
               /* @__PURE__ */ jsx(
                 "button",
                 {

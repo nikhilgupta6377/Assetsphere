@@ -20,6 +20,27 @@ public static class DatabaseInitializer
         if (!hasExistingSchema)
             await db.Database.MigrateAsync(cancellationToken);
 
+        var legacyAdminUsers = await db.Users
+            .Where(user => user.Role == "Super Admin")
+            .ToListAsync(cancellationToken);
+        foreach (var user in legacyAdminUsers)
+            user.Role = "Admin";
+
+        var legacyRoleUsers = await db.Users
+            .Where(user => user.Role == "IT Administrator")
+            .ToListAsync(cancellationToken);
+        foreach (var user in legacyRoleUsers)
+            user.Role = "IT Support";
+
+        var legacyRoleEmployees = await db.Employees
+            .Where(employee => employee.Designation == "IT Administrator")
+            .ToListAsync(cancellationToken);
+        foreach (var employee in legacyRoleEmployees)
+            employee.Designation = "IT Support";
+
+        if (legacyAdminUsers.Count > 0 || legacyRoleUsers.Count > 0 || legacyRoleEmployees.Count > 0)
+            await db.SaveChangesAsync(cancellationToken);
+
         await db.Database.ExecuteSqlRawAsync(
             """
             IF OBJECT_ID(N'dbo.technical_specification_fields', N'U') IS NULL
@@ -185,8 +206,8 @@ public static class DatabaseInitializer
                     Id = "usr-admin",
                     Email = "admin@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("admin123"),
-                    FullName = "Siddharth Varma (Super Admin)",
-                    Role = "Super Admin",
+                    FullName = "Siddharth Varma (Admin)",
+                    Role = "Admin",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
@@ -197,7 +218,7 @@ public static class DatabaseInitializer
                     Email = "it.admin@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("itadmin123"),
                     FullName = "Vikramaditya Rao",
-                    Role = "IT Administrator",
+                    Role = "IT Support",
                     PlantId = "plant-chennai",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
@@ -210,6 +231,18 @@ public static class DatabaseInitializer
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("itmanager123"),
                     FullName = "Aarav Menon",
                     Role = "IT Manager",
+                    PlantId = "plant-chennai",
+                    DepartmentId = "dept-it-che",
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                },
+                new User
+                {
+                    Id = "usr-itsupervisor",
+                    Email = "it.supervisor@dixon.demo",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("itsupervisor123"),
+                    FullName = "Nithin Kumar",
+                    Role = "IT Supervisor",
                     PlantId = "plant-chennai",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
@@ -341,7 +374,7 @@ public static class DatabaseInitializer
                     Email = "priya.nair@dixon.demo",
                     Department = "IT Department",
                     PlantId = "plant-chennai",
-                    Designation = "IT Administrator",
+                    Designation = "IT Support",
                     Phone = "+91 90000 00002",
                     Status = "Active"
                 });

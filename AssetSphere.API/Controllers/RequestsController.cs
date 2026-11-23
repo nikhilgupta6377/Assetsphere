@@ -228,7 +228,7 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
     }
 
     [HttpPut("{id}/review")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Manager")]
+    [Authorize(Roles = "Admin,IT Support,IT Manager,IT Supervisor")]
     public async Task<IActionResult> ReviewRequest(string id, [FromBody] ReviewRequestBody body, CancellationToken cancellationToken)
     {
         if (body.Decision is not ("Approve" or "Reject"))
@@ -266,7 +266,7 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
     }
 
     [HttpPost("{id}/allocate")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer,Store Manager")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager")]
     public async Task<IActionResult> AllocateRequest(string id, [FromBody] AllocateRequestBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.AssetId))

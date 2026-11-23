@@ -67,7 +67,7 @@ public sealed class AssignmentsController(
     }
 
     [HttpPost]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer,Store Manager")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager")]
     public async Task<IActionResult> CreateAssignment([FromBody] CreateAssignmentBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.AssetId) || string.IsNullOrWhiteSpace(body.EmployeeId))
@@ -123,7 +123,7 @@ public sealed class AssignmentsController(
     }
 
     [HttpPost("{id}/return")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer,Store Manager,Employee")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager,Employee")]
     public async Task<IActionResult> ReturnAssignment(string id, [FromBody] ReturnAssignmentBody body, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -174,7 +174,7 @@ public sealed class AssignmentsController(
 
             var approver = await db.Users
                 .Where(item => item.Email.ToLower() == approvalSetting.ApproverEmail.ToLower() &&
-                    (item.PlantId == PlantScope.PlantId || item.Role == "Super Admin"))
+                    (item.PlantId == PlantScope.PlantId || item.Role == "Admin"))
                 .Select(item => new { item.Id, item.Email })
                 .FirstOrDefaultAsync(cancellationToken);
             var approverEmployeeExists = await db.Employees.AnyAsync(item =>

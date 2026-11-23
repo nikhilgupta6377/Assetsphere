@@ -33,7 +33,7 @@ public sealed class AuthController(
         }
 
         if (user.PlantId != PlantScope.PlantId &&
-            !(user.PlantId is null && (user.Role == "Super Admin" || user.Role == "Approver")))
+            !(user.PlantId is null && (user.Role == "Admin" || user.Role == "Approver")))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "This account is not authorized for the Chennai-only system." });
         }
@@ -68,7 +68,7 @@ public sealed class AuthController(
         var user = await db.Users
             .Where(candidate => candidate.Id == id &&
                 (candidate.PlantId == PlantScope.PlantId ||
-                 (candidate.PlantId == null && (candidate.Role == "Super Admin" || candidate.Role == "Approver"))))
+                 (candidate.PlantId == null && (candidate.Role == "Admin" || candidate.Role == "Approver"))))
             .Select(candidate => new
             {
                 candidate.Id,

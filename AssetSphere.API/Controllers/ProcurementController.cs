@@ -81,7 +81,7 @@ public sealed class ProcurementController(ApplicationDbContext db, IActivityServ
     }
 
     [HttpPost("orders")]
-    [Authorize(Roles = "Super Admin,IT Administrator,Store Manager")]
+    [Authorize(Roles = "Admin,IT Support,Store Manager")]
     public async Task<IActionResult> CreateOrder([FromBody] CreateOrderBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.VendorId) || string.IsNullOrWhiteSpace(body.PlantId) || body.Items.Count == 0)
@@ -138,7 +138,7 @@ public sealed class ProcurementController(ApplicationDbContext db, IActivityServ
     }
 
     [HttpPost("orders/{id}/receive")]
-    [Authorize(Roles = "Super Admin,IT Administrator,Store Manager")]
+    [Authorize(Roles = "Admin,IT Support,Store Manager")]
     public async Task<IActionResult> ReceiveOrder(string id, [FromBody] ReceiveOrderBody body, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

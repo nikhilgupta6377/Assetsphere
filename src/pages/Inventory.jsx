@@ -193,7 +193,7 @@ const Inventory = ({ onNavigate }) => {
             ]
           }
         ),
-        (user?.role === "Super Admin" || user?.role === "IT Administrator" || user?.role === "IT Engineer" || user?.role === "Store Manager") && /* @__PURE__ */ jsxs(
+        (user?.role === "Admin" || user?.role === "IT Support" || user?.role === "IT Engineer" || user?.role === "Store Manager") && /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: () => {
@@ -667,7 +667,7 @@ const Inventory = ({ onNavigate }) => {
             categoryName: categories.find((category) => category.id === formData.category_id)?.name,
             values: technicalSpecificationValues,
             onChange: (key, value) => setTechnicalSpecificationValues((current) => ({ ...current, [key]: value })),
-            canManageFields: user?.role === "Super Admin" || user?.role === "IT Administrator"
+            canManageFields: user?.role === "Admin" || user?.role === "IT Support"
           })
         }),
         /* @__PURE__ */ jsxs("div", { className: "pt-4 border-t border-slate-200 flex items-center justify-end gap-3", children: [

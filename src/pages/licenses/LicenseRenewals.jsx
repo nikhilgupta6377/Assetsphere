@@ -193,9 +193,9 @@ const LicenseRenewals = ({ onNavigate }) => {
             lic.total_purchased
           ] }),
           /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 whitespace-nowrap", children: /* @__PURE__ */ jsx("span", { className: `px-2 py-0.5 rounded text-[10px] font-bold ${lic.status === "Active" ? "bg-emerald-50 text-emerald-700" : lic.status === "Expiring Soon" ? "bg-amber-50 text-amber-700" : lic.status === "Expired" ? "bg-rose-50 text-rose-700" : "bg-orange-50 text-orange-700"}`, children: lic.status }) }),
-          /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 text-right whitespace-nowrap", children: ["Super Admin", "IT Administrator", "IT Manager"].includes(user?.role || "") && /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-end gap-1.5", children: [
+          /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 text-right whitespace-nowrap", children: ["Admin", "IT Support", "IT Manager", "IT Supervisor"].includes(user?.role || "") && /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-end gap-1.5", children: [
             requiresApproval && !isRenewalApproved && /* @__PURE__ */ jsx("span", { className: "text-[10px] font-semibold text-amber-700", children: lic.renewal_approval?.status || "Approval Required" }),
-            lic.renewal_approval?.status === "Pending" && ["Super Admin", "IT Administrator"].includes(user?.role || "") && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1", children: [
+            lic.renewal_approval?.status === "Pending" && ["Admin", "IT Support"].includes(user?.role || "") && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1", children: [
               /* @__PURE__ */ jsx("button", { onClick: () => handleReviewApproval(lic.renewal_approval.id, "Approved"), className: "px-2 py-1 text-[11px] rounded font-medium bg-emerald-600 text-white hover:bg-emerald-700", children: "Approve" }),
               /* @__PURE__ */ jsx("button", { onClick: () => handleReviewApproval(lic.renewal_approval.id, "Rejected"), className: "px-2 py-1 text-[11px] rounded font-medium border border-rose-300 text-rose-700 hover:bg-rose-50", children: "Reject" })
             ] }),

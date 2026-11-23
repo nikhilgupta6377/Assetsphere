@@ -85,7 +85,7 @@ public sealed class MetaController(
     }
 
     [HttpPost("locations")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> CreateLocation([FromBody] LocationRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.PlantId) ||
@@ -156,7 +156,7 @@ public sealed class MetaController(
     }
 
     [HttpPost("categories")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> CreateCategory([FromBody] CategoryRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name) ||
@@ -235,7 +235,7 @@ public sealed class MetaController(
     }
 
     [HttpPost("employees")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> CreateEmployee([FromBody] EmployeeRequest request, CancellationToken cancellationToken)
     {
         var employeeId = request.EmployeeId?.Trim().ToUpperInvariant();
@@ -336,7 +336,7 @@ public sealed class MetaController(
     }
 
     [HttpPost("vendors")]
-    [Authorize(Roles = "Super Admin,IT Administrator,Store Manager")]
+    [Authorize(Roles = "Admin,IT Support,Store Manager")]
     public async Task<IActionResult> CreateVendor([FromBody] VendorRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Code))

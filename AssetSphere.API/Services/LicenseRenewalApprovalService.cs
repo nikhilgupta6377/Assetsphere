@@ -20,7 +20,7 @@ public sealed class LicenseRenewalApprovalService(
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var dueThrough = today.AddDays(ApprovalWindowDays);
         var administrators = await db.Users.AsNoTracking()
-            .Where(user => user.Role == "IT Administrator" && user.PlantId == PlantScope.PlantId)
+            .Where(user => user.Role == "IT Support" && user.PlantId == PlantScope.PlantId)
             .OrderBy(user => user.Email)
             .Select(user => new { user.Id, user.Email })
             .ToListAsync(cancellationToken);
@@ -97,8 +97,8 @@ public sealed class LicenseRenewalApprovalService(
         {
             if (administrators.Count == 0)
             {
-                request.EmailError = "No IT Administrator accounts are configured for Chennai Plant.";
-                logger.LogError("No IT Administrator recipient found for renewal approval {ApprovalId}.", request.Id);
+                request.EmailError = "No IT Support accounts are configured for Chennai Plant.";
+                logger.LogError("No IT Support recipient found for renewal approval {ApprovalId}.", request.Id);
                 await db.SaveChangesAsync(cancellationToken);
                 continue;
             }
@@ -145,7 +145,7 @@ public sealed class LicenseRenewalApprovalService(
     {
         var portalUrl = GetRenewalPageUrl();
         return
-            $"A software license renewal is awaiting IT Administrator approval.{Environment.NewLine}{Environment.NewLine}" +
+            $"A software license renewal is awaiting IT Support approval.{Environment.NewLine}{Environment.NewLine}" +
             $"Software: {request.License.SoftwareName}{Environment.NewLine}" +
             $"License: {request.License.LicenseCode}{Environment.NewLine}" +
             $"Expires: {request.ExpiryDate:yyyy-MM-dd}{Environment.NewLine}{Environment.NewLine}" +

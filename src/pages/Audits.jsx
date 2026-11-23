@@ -114,7 +114,7 @@ const Audits = ({ onNavigate }) => {
       setActionLoading(false);
     }
   };
-  const canAudit = user?.role === "Super Admin" || user?.role === "Approver" || user?.role === "IT Administrator";
+  const canAudit = user?.role === "Admin" || user?.role === "Approver" || user?.role === "IT Support";
   return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
       /* @__PURE__ */ jsxs("div", { children: [

@@ -410,3 +410,4 @@ C:\Users\HP\AppData\Local\Temp\AssetSphere.API-build\AssetSphere.API.deps.json
 C:\Users\HP\AppData\Local\Temp\AssetSphere.API-build\AssetSphere.API.runtimeconfig.json
 C:\Users\HP\AppData\Local\Temp\AssetSphere.API-build\AssetSphere.API.dll
 C:\Users\HP\AppData\Local\Temp\AssetSphere.API-build\AssetSphere.API.pdb
+C:\Users\HP\OneDrive\Desktop\assest management\Asset-Management-System\AssetSphere.API\bin\Debug\net8.0\AssetSphere.API.pdb

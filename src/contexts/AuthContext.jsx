@@ -41,7 +41,7 @@ const AuthProvider = ({ children }) => {
   };
   const hasRole = (roles) => {
     if (!user) return false;
-    if (user.role === "Super Admin") return true;
+    if (user.role === "Admin") return true;
     return roles.includes(user.role);
   };
   return /* @__PURE__ */ jsx(

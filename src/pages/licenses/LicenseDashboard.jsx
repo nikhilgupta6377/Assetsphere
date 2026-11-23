@@ -74,7 +74,7 @@ const LicenseDashboard = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Real-time software product utilization, seat allocation, license expiry schedules, and compliance tracking." })
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-        ["Super Admin", "IT Administrator", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsxs(Fragment, { children: [
+        ["Admin", "IT Support", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsxs(Fragment, { children: [
           /* @__PURE__ */ jsxs(
             "button",
             {

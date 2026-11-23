@@ -65,7 +65,7 @@ const Employees = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("h1", { className: "text-xl font-bold tracking-tight text-slate-900", children: "Personnel & Custodian Directory" }),
         /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Dixon Technologies staff directory with active hardware possessions and allocated software licenses." })
       ] }),
-      hasRole(["IT Administrator"]) && /* @__PURE__ */ jsxs("button", {
+      hasRole(["IT Support"]) && /* @__PURE__ */ jsxs("button", {
         type: "button",
         onClick: () => {
           setCreateError("");

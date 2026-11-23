@@ -117,7 +117,7 @@ const Assignments = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("h1", { className: "text-xl font-bold tracking-tight text-slate-900", children: "Asset Assignments & Custody Ledger" }),
         /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Track employee hardware custody, execute handovers, inspect returns, and audit physical accountability." })
       ] }),
-      (user?.role === "Super Admin" || user?.role === "IT Administrator" || user?.role === "IT Engineer" || user?.role === "Store Manager") && /* @__PURE__ */ jsxs(
+      (user?.role === "Admin" || user?.role === "IT Support" || user?.role === "IT Engineer" || user?.role === "Store Manager") && /* @__PURE__ */ jsxs(
         "button",
         {
           onClick: () => setShowAssignModal(true),

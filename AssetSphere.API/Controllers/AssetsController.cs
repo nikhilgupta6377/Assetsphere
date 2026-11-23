@@ -352,7 +352,7 @@ public sealed class AssetsController(
     }
 
     [HttpPost]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer,Store Manager")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager")]
     public async Task<IActionResult> CreateAsset([FromBody] CreateAssetBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.Name) || string.IsNullOrWhiteSpace(body.CategoryId) ||
@@ -468,7 +468,7 @@ public sealed class AssetsController(
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
     public async Task<IActionResult> UpdateAsset(string id, [FromBody] UpdateAssetBody body, CancellationToken cancellationToken)
     {
         var asset = await db.Assets.FirstOrDefaultAsync(item =>
@@ -530,7 +530,7 @@ public sealed class AssetsController(
     }
 
     [HttpPost("{id}/retire")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> RetireAsset(string id, [FromBody] RetireAssetBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.RetirementReason) || string.IsNullOrWhiteSpace(body.DisposalMethod))

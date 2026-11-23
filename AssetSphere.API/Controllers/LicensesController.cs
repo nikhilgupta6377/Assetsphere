@@ -178,7 +178,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("categories")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> CreateCategory(
         [FromBody] CreateSoftwareCategoryRequest request,
         CancellationToken cancellationToken)
@@ -312,7 +312,7 @@ public sealed class LicensesController(
     }
 
     [HttpGet("{id}/key")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
     public async Task<IActionResult> GetLicenseKey(string id, CancellationToken cancellationToken)
     {
         var license = await db.SoftwareLicenses
@@ -328,7 +328,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> CreateLicense(
         [FromBody] CreateSoftwareLicenseRequest request,
         CancellationToken cancellationToken)
@@ -402,7 +402,7 @@ public sealed class LicensesController(
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> UpdateLicense(
         string id,
         [FromBody] UpdateSoftwareLicenseRequest request,
@@ -446,7 +446,7 @@ public sealed class LicensesController(
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> ArchiveLicense(string id, CancellationToken cancellationToken)
     {
         var license = await db.SoftwareLicenses.FirstOrDefaultAsync(
@@ -515,7 +515,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("assignments")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer,Store Manager")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager")]
     public async Task<IActionResult> CreateAssignment(
         [FromBody] CreateLicenseAssignmentRequest request,
         CancellationToken cancellationToken)
@@ -565,7 +565,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("assignments/{id}/release")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
     public async Task<IActionResult> ReleaseAssignment(
         string id,
         [FromBody] ReleaseLicenseAssignmentRequest request,
@@ -594,7 +594,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("assignments/{id}/reassign")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
     public async Task<IActionResult> Reassign(
         string id,
         [FromBody] ReassignLicenseRequest request,
@@ -692,7 +692,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("{id}/renew")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Manager")]
+    [Authorize(Roles = "Admin,IT Support,IT Manager,IT Supervisor")]
     public async Task<IActionResult> Renew(
         string id,
         [FromBody] RenewLicenseRequest request,
@@ -715,7 +715,7 @@ public sealed class LicensesController(
                 item => item.LicenseId == id && item.ExpiryDate == currentExpiry,
                 cancellationToken);
             if (approval?.Status != "Approved")
-                return Conflict(new { error = "This license renewal requires IT Administrator approval before it can be executed." });
+                return Conflict(new { error = "This license renewal requires IT Support approval before it can be executed." });
         }
 
         var renewal = new LicenseRenewal
@@ -758,7 +758,7 @@ public sealed class LicensesController(
     }
 
     [HttpPut("renewals/approvals/{approvalId}/review")]
-    [Authorize(Roles = "Super Admin,IT Administrator")]
+    [Authorize(Roles = "Admin,IT Support")]
     public async Task<IActionResult> ReviewRenewalApproval(
         string approvalId,
         [FromBody] ReviewLicenseRenewalApprovalRequest request,
@@ -995,7 +995,7 @@ public sealed class LicensesController(
     }
 
     [HttpPut("requests/{id}/review")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Manager")]
+    [Authorize(Roles = "Admin,IT Support,IT Manager,IT Supervisor")]
     public async Task<IActionResult> ReviewRequest(
         string id,
         [FromBody] ReviewLicenseRequest request,
@@ -1022,7 +1022,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("requests/{id}/allocate")]
-    [Authorize(Roles = "Super Admin,IT Administrator,IT Engineer")]
+    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
     public async Task<IActionResult> AllocateRequest(
         string id,
         [FromBody] AllocateLicenseRequest request,

@@ -156,7 +156,7 @@ const LicenseAssignments = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("h1", { className: "text-xl font-bold tracking-tight text-slate-900", children: "License Assignment Management" }),
         /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Active employee allocations, device bindings, seat reassignment, and de-allocation release ledger." })
       ] }),
-      ["Super Admin", "IT Administrator", "IT Engineer", "Store Manager"].includes(user?.role || "") && /* @__PURE__ */ jsxs(
+      ["Admin", "IT Support", "IT Engineer", "Store Manager"].includes(user?.role || "") && /* @__PURE__ */ jsxs(
         "button",
         {
           onClick: handleOpenAssign,
@@ -243,7 +243,7 @@ const LicenseAssignments = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap", children: asg.assignment_date }),
         /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 font-mono text-[11px] whitespace-nowrap", children: asg.expiry_date || /* @__PURE__ */ jsx("span", { className: "text-slate-400 font-sans", children: "Perpetual" }) }),
         /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 whitespace-nowrap", children: /* @__PURE__ */ jsx("span", { className: `px-2 py-0.5 rounded text-[10px] font-bold ${asg.status === "Active" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : asg.status === "Reassigned" ? "bg-blue-50 text-blue-700 border border-blue-200" : "bg-slate-100 text-slate-500 border border-slate-200"}`, children: asg.status }) }),
-        /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 text-right whitespace-nowrap", children: asg.status === "Active" && ["Super Admin", "IT Administrator", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-end gap-1", children: [
+        /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 text-right whitespace-nowrap", children: asg.status === "Active" && ["Admin", "IT Support", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-end gap-1", children: [
           /* @__PURE__ */ jsx(
             "button",
             {

@@ -10,7 +10,7 @@ const Settings = () => {
   const [approverSaving, setApproverSaving] = useState(false);
   const [approverError, setApproverError] = useState(null);
   const [approverMessage, setApproverMessage] = useState(null);
-  const canManageApprover = user?.role === "Super Admin" || user?.role === "IT Administrator";
+  const canManageApprover = user?.role === "Admin" || user?.role === "IT Support";
   useEffect(() => {
     if (!canManageApprover) return;
     setApproverLoading(true);
@@ -74,7 +74,7 @@ const Settings = () => {
       ] }),
       /* @__PURE__ */ jsx("p", { className: "text-[11px] text-amber-700", children: "Approval links expire after 3 days. Configure SMTP to deliver approval emails." })
     ] }),
-    (user?.role === "Super Admin" || user?.role === "IT Administrator") && /* @__PURE__ */ jsx(TechnicalSpecificationAdmin, {}),
+    (user?.role === "Admin" || user?.role === "IT Support") && /* @__PURE__ */ jsx(TechnicalSpecificationAdmin, {}),
     /* @__PURE__ */ jsxs("div", { className: "bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4", children: [
       /* @__PURE__ */ jsx("div", { className: "flex items-center justify-between", children: /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400", children: "Configured Plant" }) }),
       /* @__PURE__ */ jsx("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3", children: [

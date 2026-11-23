@@ -205,7 +205,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
             ]
           }
         ),
-        !isRetired && (user?.role === "Super Admin" || user?.role === "IT Administrator") && /* @__PURE__ */ jsxs(
+        !isRetired && (user?.role === "Admin" || user?.role === "IT Support") && /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: () => setShowRetireModal(true),
@@ -273,7 +273,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
         /* @__PURE__ */ jsxs("div", { className: "bg-white p-5 rounded-xl border border-slate-200 shadow-xs", children: [
           /* @__PURE__ */ jsxs("div", { className: "mb-4 flex items-center justify-between", children: [
             /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400", children: "Technical Specifications" }),
-            (user?.role === "Super Admin" || user?.role === "IT Administrator" || user?.role === "IT Engineer") && /* @__PURE__ */ jsxs(
+            (user?.role === "Admin" || user?.role === "IT Support" || user?.role === "IT Engineer") && /* @__PURE__ */ jsxs(
               "button",
               {
                 type: "button",
@@ -461,7 +461,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
           /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-slate-900", children: "Installed & Bound Software Licenses" }),
           /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500", children: "Operating systems, enterprise productivity, CAD, and security agent licenses allocated to this device." })
         ] }),
-        ["Super Admin", "IT Administrator", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsx(
+        ["Admin", "IT Support", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsx(
           "button",
           {
             onClick: () => onNavigate("/licenses/assignments"),

@@ -14,7 +14,7 @@ For license-renewal approval emails, configure the existing SMTP settings (`Smtp
 
 ## Dynamic technical specifications
 
-Super Admins and IT Administrators can add, edit, order, enable, disable, and remove technical specification fields from **Settings → Technical Specification Fields**. Supported field types are Text, Number, Dropdown, Date, and Checkbox. Definitions, options, validation rules, and status are stored in SQL Server; field values are stored per asset in `asset_specifications.custom_specs_json`.
+Admins and IT Support can add, edit, order, enable, disable, and remove technical specification fields from **Settings → Technical Specification Fields**. Supported field types are Text, Number, Dropdown, Date, and Checkbox. Definitions, options, validation rules, and status are stored in SQL Server; field values are stored per asset in `asset_specifications.custom_specs_json`.
 
 Removing a field archives its definition instead of deleting it. Disabling or removing a field hides it from new/edit forms while previously saved asset values remain available on asset details. Enabled required fields and their configured validation rules are enforced by the API on asset creation and specification updates.
 
@@ -51,13 +51,14 @@ AssetSphere uses a full-stack, enterprise-ready client-server architecture:
 
 ## 2. Demo User Roles & Role-Based Access Control (RBAC)
 
-The system seeds 7 Chennai-authorized demo roles for local development:
+The system seeds 8 Chennai-authorized demo roles for local development:
 
 | Role | Primary Capabilities |
 | :--- | :--- |
-| **Super Admin** | Chennai Plant administration, master settings, and audit logs. |
-| **IT Administrator** | Chennai Plant asset lifecycle management, allocations, returns, and configurations. |
+| **Admin** | Chennai Plant administration, master settings, and audit logs. |
+| **IT Support** | Chennai Plant asset lifecycle management, allocations, returns, and configurations. |
 | **IT Manager** | Maintenance, procurement, and operational approvals. |
+| **IT Supervisor** | Same permissions as IT Manager. Demo login: `it.supervisor@dixon.demo` / `itsupervisor123`. |
 | **IT Engineer** | Asset assignments, maintenance, and technical operations. |
 | **Store Manager** | Inventory, procurement, and asset custody. |
 | **Employee** | Employee asset custody and software license access. |
@@ -90,7 +91,7 @@ The application exposes only the Chennai Plant (`plant-chennai`). Plant switchin
 - **Excel Export**: Instant export of filtered views to Microsoft Excel (.xlsx) files.
 
 ### 4.2 Asset Custody & Allocation Ledger
-- **Direct Asset Allocation**: IT Administrators and Engineers directly assign assets to employees and departments with atomic state updates.
+- **Direct Asset Allocation**: IT Support and Engineers directly assign assets to employees and departments with atomic state updates.
 - **Return & Handover Assessment**: Process asset returns with physical condition grading and return location assignment.
 
 ### 4.3 QR Code Label Generation & Camera Scanning
@@ -119,7 +120,7 @@ The application exposes only the Chennai Plant (`plant-chennai`). Plant switchin
 - **License Inventory**: Complete software registry supporting 6 license models (*Per User*, *Per Device*, *Per Seat*, *Volume*, *Subscription*, *Perpetual*), masked license keys with RBAC-protected reveal, capacity progress indicators, vendor invoicing, and detailed dossiers.
 - **Software Categories**: Predefined enterprise categories (Operating Systems, Office & Productivity, Antivirus & Security, Development Tools, Database Software, Design & Engineering, Cloud & SaaS, ERP & Business Applications) with custom category creation.
 - **Seat Assignment & Custody**: Atomic assignment to employees and/or hardware devices with real-time seat availability validation, automatic seat count synchronization, reassignment, and release workflows.
-- **Expiry & Renewal Workflow**: Proactive expiration tracking (Expired, 7d, 15d, 30d, 60d). Within 30 days of expiry, a scheduled process creates one approval request per license expiry cycle and notifies all Chennai IT Administrators in-app and by email; renewal execution is blocked until an administrator approves it. Approved renewals record the new expiry, cost, PO, and invoice while maintaining renewal history.
+- **Expiry & Renewal Workflow**: Proactive expiration tracking (Expired, 7d, 15d, 30d, 60d). Within 30 days of expiry, a scheduled process creates one approval request per license expiry cycle and notifies all Chennai IT Support users in-app and by email; renewal execution is blocked until an administrator approves it. Approved renewals record the new expiry, cost, PO, and invoice while maintaining renewal history.
 - **Automated Compliance Engine**: Scans for over-assigned seats, expired licenses in active use, idle capacity, and licenses assigned to inactive employees with one-click remediation.
 - **Software Requisition Portal**: Self-service portal for employees to submit software license requests with priority and business justification, manager approval/rejection, and one-click seat allocation.
 - **Hardware & Staff Integration**: Real-time "Software Licenses" tab on hardware asset details (`AssetDetail.jsx`), employee software license custody modal (`Employees.jsx`), and full global search integration (`⌘K`).
@@ -195,7 +196,7 @@ The application exposes only the Chennai Plant (`plant-chennai`). Plant switchin
 - `POST /api/licenses/assignments/:id/release` — Release seat back to inventory with condition notes
 - `POST /api/licenses/assignments/:id/reassign` — Reassign active license seat to another employee/device
 - `GET /api/licenses/renewals/list` — Categorized expiry windows (Expired, 7d, 15d, 30d, 60d)
-- `PUT /api/licenses/renewals/approvals/:approvalId/review` — IT Administrator approval or rejection of an expiring license renewal
+- `PUT /api/licenses/renewals/approvals/:approvalId/review` — IT Support approval or rejection of an expiring license renewal
 - `POST /api/licenses/:id/renew` — Execute renewal after approval when the current expiry is within 30 days; record new expiry and costs
 - `GET /api/licenses/compliance/audit` — Automated compliance scanner and findings ledger
 - `GET /api/licenses/requests/list` — Software license requests list
