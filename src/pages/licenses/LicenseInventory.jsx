@@ -1,9 +1,10 @@
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   KeyRound,
   Search,
   Plus,
+  Upload,
   Eye,
   EyeOff,
   Edit,
@@ -26,6 +27,10 @@ const LicenseInventory = ({ onNavigate }) => {
   const [categories, setCategories] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [vendors, setVendors] = useState([]);
+  const [importing, setImporting] = useState(false);
+  const [importMessage, setImportMessage] = useState("");
+  const [importError, setImportError] = useState("");
+  const importFileRef = useRef(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [selectedLicense, setSelectedLicense] = useState(null);
@@ -41,7 +46,8 @@ const LicenseInventory = ({ onNavigate }) => {
     license_model: "Per User",
     license_key: "",
     description: "",
-    total_purchased: 10,
+    total_purchased: 1,
+    used_seats: 0,
     purchase_date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
     activation_date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
     expiry_date: "",
@@ -76,8 +82,10 @@ const LicenseInventory = ({ onNavigate }) => {
       setCategories(catRes.categories || []);
       setDepartments(deptRes.departments || []);
       setVendors(vendorRes.vendors || []);
+      return true;
     } catch (err) {
       console.error("Failed to load license inventory:", err);
+      return false;
     } finally {
       setLoading(false);
     }
@@ -96,7 +104,8 @@ const LicenseInventory = ({ onNavigate }) => {
       license_model: "Per User",
       license_key: "",
       description: "",
-      total_purchased: 10,
+      total_purchased: 1,
+      used_seats: 0,
       purchase_date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
       activation_date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
       expiry_date: "",
@@ -126,6 +135,7 @@ const LicenseInventory = ({ onNavigate }) => {
       // leave blank to preserve existing key
       description: lic.description || "",
       total_purchased: lic.total_purchased,
+      used_seats: lic.assigned_count,
       purchase_date: lic.purchase_date,
       activation_date: lic.activation_date || "",
       expiry_date: lic.expiry_date || "",
@@ -145,12 +155,23 @@ const LicenseInventory = ({ onNavigate }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError(null);
+    if (formData.used_seats < 0 || formData.used_seats > formData.total_purchased) {
+      setFormError("Used Seats must be between 0 and Total Seats.");
+      return;
+    }
     setSubmitting(true);
     try {
+      const licenseData = {
+        ...formData,
+        license_key: formData.license_key.trim() || null,
+        activation_date: formData.activation_date || null,
+        expiry_date: formData.expiry_date || null,
+        renewal_date: formData.renewal_date || null
+      };
       if (editingLicense) {
-        await api.updateLicense(editingLicense.id, formData);
+        await api.updateLicense(editingLicense.id, licenseData);
       } else {
-        await api.createLicense(formData);
+        await api.createLicense(licenseData);
       }
       setShowAddModal(false);
       loadData();
@@ -200,6 +221,30 @@ const LicenseInventory = ({ onNavigate }) => {
   const exportExcel = () => {
     window.open("/api/licenses/reports/export/excel", "_blank");
   };
+  const handleImportSpreadsheet = async (event) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setImporting(true);
+    setImportError("");
+    setImportMessage("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const result = await api.importLicenseSpreadsheet(formData);
+      const refreshed = await loadData();
+      if (refreshed) {
+        setImportMessage(`${result.imported} rows imported (${result.created} new, ${result.updated} updated).`);
+      } else {
+        setImportError("Spreadsheet import succeeded, but the inventory could not refresh. Reload the page to view the changes.");
+      }
+    } catch (err) {
+      setImportError(err.message || "Failed to import spreadsheet.");
+    } finally {
+      input.value = "";
+      setImporting(false);
+    }
+  };
   return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
       /* @__PURE__ */ jsxs("div", { children: [
@@ -207,6 +252,28 @@ const LicenseInventory = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Enterprise software repository with version tracking, seat capacity, vendor contracts, and key security." })
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+        user?.role === "Admin" && /* @__PURE__ */ jsxs(Fragment, { children: [
+          /* @__PURE__ */ jsx("input", {
+            ref: importFileRef,
+            type: "file",
+            accept: ".xlsx",
+            className: "hidden",
+            onChange: handleImportSpreadsheet
+          }),
+          /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              onClick: () => importFileRef.current?.click(),
+              disabled: importing,
+              className: "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 shadow-xs transition-colors disabled:opacity-50",
+              children: [
+                /* @__PURE__ */ jsx(Upload, { className: "w-3.5 h-3.5 text-indigo-600" }),
+                importing ? "Importing..." : "Import .xlsx"
+              ]
+            }
+          )
+        ] }),
         /* @__PURE__ */ jsxs(
           "button",
           {
@@ -218,7 +285,7 @@ const LicenseInventory = ({ onNavigate }) => {
             ]
           }
         ),
-        ["Admin", "IT Support"].includes(user?.role || "") && /* @__PURE__ */ jsxs(
+        user?.role === "Admin" && /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: handleOpenAdd,
@@ -231,6 +298,9 @@ const LicenseInventory = ({ onNavigate }) => {
         )
       ] })
     ] }),
+    importError && /* @__PURE__ */ jsx("p", { role: "alert", className: "rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700", children: importError }),
+    importMessage && /* @__PURE__ */ jsx("p", { role: "status", className: "rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700", children: importMessage }),
+    user?.role === "Admin" && /* @__PURE__ */ jsx("p", { className: "text-[11px] text-slate-500", children: "Import an .xlsx sheet with Software Name, License Key, PO No, Total Seats, Used Seats, and Expiry Date columns. Matching Software Name + PO No rows are updated; other records are kept." }),
     /* @__PURE__ */ jsxs("div", { className: "bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs", children: [
       /* @__PURE__ */ jsx("div", { className: "flex items-center gap-2 flex-1 min-w-[240px] max-w-sm", children: /* @__PURE__ */ jsxs("div", { className: "relative w-full", children: [
         /* @__PURE__ */ jsx(Search, { className: "w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" }),
@@ -304,16 +374,18 @@ const LicenseInventory = ({ onNavigate }) => {
       /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { className: "bg-slate-50/80 border-b border-slate-200 text-[11px] font-semibold text-slate-600", children: [
         /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "License Code" }),
         /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "Software & Version" }),
+        /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "License Key" }),
+        /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "PO No" }),
         /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "Category" }),
         /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "Publisher" }),
         /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "License Model" }),
-        /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3 text-center", children: "Seat Capacity" }),
+        /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3 text-center", children: "Used / Total Seats" }),
         /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "Plant" }),
         /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "Expiry Date" }),
         /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: "Status" }),
         /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3 text-right", children: "Actions" })
       ] }) }),
-      /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-slate-100", children: loading ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 10, className: "py-8 text-center text-slate-400", children: "Loading licenses..." }) }) : licenses.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 10, className: "py-8 text-center text-slate-400", children: "No software licenses found matching criteria." }) }) : licenses.map((lic) => {
+      /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-slate-100", children: loading ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 12, className: "py-8 text-center text-slate-400", children: "Loading licenses..." }) }) : licenses.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 12, className: "py-8 text-center text-slate-400", children: "No software licenses found matching criteria." }) }) : licenses.map((lic) => {
         const pct = lic.total_purchased ? Math.round(lic.assigned_count / lic.total_purchased * 100) : 0;
         const isRevealed = !!revealedKeys[lic.id];
         return /* @__PURE__ */ jsxs("tr", { className: "hover:bg-slate-50/60 transition-colors", children: [
@@ -325,6 +397,8 @@ const LicenseInventory = ({ onNavigate }) => {
               lic.version
             ] })
           ] }),
+          /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap", children: revealedKeys[lic.id] || lic.license_key }),
+          /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap", children: lic.po_number || "—" }),
           /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 text-slate-600 whitespace-nowrap", children: lic.category_name }),
           /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3 text-slate-600 whitespace-nowrap", children: lic.publisher }),
           /* @__PURE__ */ jsx("td", { className: "py-2.5 px-3", children: /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700", children: lic.license_model }) }),
@@ -360,7 +434,7 @@ const LicenseInventory = ({ onNavigate }) => {
                 children: /* @__PURE__ */ jsx(Eye, { className: "w-3.5 h-3.5" })
               }
             ),
-            ["Admin", "IT Support", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsx(
+            user?.role === "Admin" && /* @__PURE__ */ jsx(
               "button",
               {
                 onClick: () => handleRevealKey(lic.id),
@@ -369,7 +443,7 @@ const LicenseInventory = ({ onNavigate }) => {
                 children: isRevealed ? /* @__PURE__ */ jsx(EyeOff, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ jsx(KeyRound, { className: "w-3.5 h-3.5" })
               }
             ),
-            ["Admin", "IT Support"].includes(user?.role || "") && /* @__PURE__ */ jsxs(Fragment, { children: [
+            user?.role === "Admin" && /* @__PURE__ */ jsxs(Fragment, { children: [
               /* @__PURE__ */ jsx(
                 "button",
                 {
@@ -474,7 +548,7 @@ const LicenseInventory = ({ onNavigate }) => {
         ] }),
         /* @__PURE__ */ jsxs("div", { className: "space-y-3 pt-2 border-t border-slate-100", children: [
           /* @__PURE__ */ jsx("span", { className: "text-[11px] font-bold uppercase tracking-wider text-indigo-700 block", children: "2. Licensing Model & Key" }),
-          /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3", children: [
+          /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3", children: [
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "License Model" }),
               /* @__PURE__ */ jsxs(
@@ -515,7 +589,7 @@ const LicenseInventory = ({ onNavigate }) => {
               )
             ] }),
             /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "Total Purchased Seats" }),
+              /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "Total Seats" }),
               /* @__PURE__ */ jsx(
                 "input",
                 {
@@ -527,10 +601,25 @@ const LicenseInventory = ({ onNavigate }) => {
                   className: "w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-900 font-mono"
                 }
               )
+            ] }),
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "Used Seats" }),
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  type: "number",
+                  min: "0",
+                  max: formData.total_purchased,
+                  required: true,
+                  value: formData.used_seats,
+                  onChange: (e) => setFormData({ ...formData, used_seats: parseInt(e.target.value, 10) || 0 }),
+                  className: "w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-900 font-mono"
+                }
+              )
             ] })
           ] }),
           /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "License / Product Key (Stored securely & masked)" }),
+            /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "License Key (Stored securely & masked)" }),
             /* @__PURE__ */ jsx(
               "input",
               {
@@ -615,7 +704,7 @@ const LicenseInventory = ({ onNavigate }) => {
               )
             ] }),
             /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "PO Number" }),
+              /* @__PURE__ */ jsx("label", { className: "block text-slate-700 font-medium mb-1", children: "PO No" }),
               /* @__PURE__ */ jsx(
                 "input",
                 {

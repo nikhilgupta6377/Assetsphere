@@ -20,9 +20,12 @@ public sealed class LicenseRenewalApprovalService(
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var dueThrough = today.AddDays(ApprovalWindowDays);
         var administrators = await db.Users.AsNoTracking()
-            .Where(user => user.Role == "IT Support" && user.PlantId == PlantScope.PlantId)
+            .Where(user => user.Role == "IT Supporter" &&
+                user.IsActive &&
+                user.Email != null &&
+                user.PlantId == PlantScope.PlantId)
             .OrderBy(user => user.Email)
-            .Select(user => new { user.Id, user.Email })
+            .Select(user => new { user.Id, Email = user.Email! })
             .ToListAsync(cancellationToken);
 
         var now = DateTime.UtcNow;

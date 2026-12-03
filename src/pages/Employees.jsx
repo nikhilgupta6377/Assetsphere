@@ -1,269 +1,421 @@
-import { jsx, jsxs } from "react/jsx-runtime";
-import { useState, useEffect } from "react";
-import { Search, Mail, Building, Briefcase, KeyRound, X, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, KeyRound, Lock, Mail, Plus, Search, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
-const Employees = ({ onNavigate }) => {
-  const { hasRole } = useAuth();
-  const [employees, setEmployees] = useState([]);
+
+const roles = [
+  "Admin",
+  "IT Supporter",
+  "IT Manager"
+];
+
+const emptyForm = {
+  employee_id: "",
+  full_name: "",
+  role: "IT Supporter",
+  password: "",
+  confirm_password: "",
+  category_ids: []
+};
+
+const CategoryPicker = ({ categories, selectedIds, onChange }) => {
+  const [query, setQuery] = useState("");
+  const selectedCategories = categories.filter((category) => selectedIds.includes(category.id));
+  const filteredCategories = categories.filter((category) =>
+    `${category.name} ${category.code} ${category.type}`.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  const toggleCategory = (categoryId) => {
+    onChange(selectedIds.includes(categoryId)
+      ? selectedIds.filter((id) => id !== categoryId)
+      : [...selectedIds, categoryId]);
+  };
+
+  return (
+    <details className="rounded-lg border border-slate-300 bg-white">
+      <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium text-slate-700">
+        Select categories ({selectedIds.length})
+      </summary>
+      <div className="border-t border-slate-200 p-3">
+        <label className="relative block">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search category by name or code..."
+            aria-label="Search categories"
+            className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+          />
+        </label>
+        <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
+          {filteredCategories.length === 0 ? (
+            <p className="px-2 py-3 text-center text-xs text-slate-500">No matching categories.</p>
+          ) : filteredCategories.map((category) => (
+            <label key={category.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-slate-50">
+              <input
+                type="checkbox"
+                checked={selectedIds.includes(category.id)}
+                onChange={() => toggleCategory(category.id)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span className="min-w-0 flex-1 truncate text-slate-800">{category.name}</span>
+              <span className="text-xs text-slate-400">{category.code}</span>
+            </label>
+          ))}
+        </div>
+        {selectedCategories.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2">
+            {selectedCategories.map((category) => (
+              <span key={category.id} className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700">
+                {category.name}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </details>
+  );
+};
+
+const Employees = () => {
+  const { hasRole, user: currentUser } = useAuth();
+  const isAdmin = hasRole(["Admin"]);
+  const [users, setUsers] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [selectedEmp, setSelectedEmp] = useState(null);
-  const [empLicenses, setEmpLicenses] = useState([]);
-  const [loadingLicenses, setLoadingLicenses] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [savingEmployee, setSavingEmployee] = useState(false);
-  const [createError, setCreateError] = useState("");
-  const [employeeForm, setEmployeeForm] = useState({
-    employee_id: "",
-    full_name: "",
-    email: "",
-    department: "",
-    designation: "",
-    phone: ""
-  });
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [form, setForm] = useState(emptyForm);
+  const [categoryIds, setCategoryIds] = useState([]);
+  const [resetPasswordOpen, setResetPasswordOpen] = useState(false);
+  const [resetPassword, setResetPassword] = useState("");
+  const [confirmResetPassword, setConfirmResetPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
   useEffect(() => {
-    setLoading(true);
-    api.getEmployees().then((res) => setEmployees(res.employees || [])).catch(console.error).finally(() => setLoading(false));
-  }, []);
-  const handleSelectEmployee = async (emp) => {
-    setSelectedEmp(emp);
-    setLoadingLicenses(true);
-    try {
-      const res = await api.getLicensesByEmployee(emp.id);
-      setEmpLicenses(res.licenses || []);
-    } catch (err) {
-      console.error(err);
-      setEmpLicenses([]);
-    } finally {
-      setLoadingLicenses(false);
-    }
-  };
-  const handleCreateEmployee = async (event) => {
-    event.preventDefault();
-    setSavingEmployee(true);
-    setCreateError("");
-    try {
-      const result = await api.createEmployee(employeeForm);
-      setEmployees((current) => [...current, result.employee].sort((a, b) => a.full_name.localeCompare(b.full_name)));
-      setEmployeeForm({ employee_id: "", full_name: "", email: "", department: "", designation: "", phone: "" });
-      setShowAddModal(false);
-    } catch (err) {
-      setCreateError(err.message || "Failed to add employee.");
-    } finally {
-      setSavingEmployee(false);
-    }
-  };
-  const filtered = employees.filter((emp) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return emp.full_name.toLowerCase().includes(q) || emp.employee_id.toLowerCase().includes(q) || emp.department.toLowerCase().includes(q) || emp.designation.toLowerCase().includes(q) || emp.email.toLowerCase().includes(q);
-  });
-  return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
-    /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
-      /* @__PURE__ */ jsxs("div", { children: [
-        /* @__PURE__ */ jsx("h1", { className: "text-xl font-bold tracking-tight text-slate-900", children: "Personnel & Custodian Directory" }),
-        /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Dixon Technologies staff directory with active hardware possessions and allocated software licenses." })
-      ] }),
-      hasRole(["IT Support"]) && /* @__PURE__ */ jsxs("button", {
-        type: "button",
-        onClick: () => {
-          setCreateError("");
-          setShowAddModal(true);
-        },
-        className: "inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs",
-        children: [/* @__PURE__ */ jsx(Plus, { className: "w-3.5 h-3.5" }), "Add Employee"]
+    let active = true;
+    api.getUsers()
+      .then((response) => {
+        if (active) setUsers(response.users || []);
       })
-    ] }),
-    /* @__PURE__ */ jsxs("div", { className: "bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between gap-3 text-xs", children: [
-      /* @__PURE__ */ jsxs("div", { className: "relative w-72", children: [
-        /* @__PURE__ */ jsx(Search, { className: "w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" }),
-        /* @__PURE__ */ jsx(
-          "input",
-          {
-            type: "text",
-            value: search,
-            onChange: (e) => setSearch(e.target.value),
-            placeholder: "Search employee, ID, department...",
-            className: "w-full pl-8 pr-3 py-1 text-xs border border-slate-200 rounded-lg text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-          }
-        )
-      ] }),
-      /* @__PURE__ */ jsxs("span", { className: "text-slate-500", children: [
-        "Showing ",
-        /* @__PURE__ */ jsx("strong", { className: "text-slate-900 font-mono", children: filtered.length }),
-        " personnel records"
-      ] })
-    ] }),
-    showAddModal && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-xl shadow-2xl p-6 w-full max-w-lg border border-slate-200", children: [
-      /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-slate-900", children: "Add Employee" }),
-      /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Add a staff member to the employee directory." }),
-      /* @__PURE__ */ jsxs("form", { onSubmit: handleCreateEmployee, className: "mt-4 space-y-3", children: [
-        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 gap-3", children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Employee ID *" }),
-            /* @__PURE__ */ jsx("input", { type: "text", required: true, maxLength: 50, value: employeeForm.employee_id, onChange: (event) => setEmployeeForm({ ...employeeForm, employee_id: event.target.value }), className: "w-full p-2 text-xs border border-slate-300 rounded-lg", placeholder: "e.g. EMP-CHE-003" })
-          ] }),
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Full Name *" }),
-            /* @__PURE__ */ jsx("input", { type: "text", required: true, maxLength: 150, value: employeeForm.full_name, onChange: (event) => setEmployeeForm({ ...employeeForm, full_name: event.target.value }), className: "w-full p-2 text-xs border border-slate-300 rounded-lg", placeholder: "Employee name" })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Email *" }),
-          /* @__PURE__ */ jsx("input", { type: "email", required: true, maxLength: 200, value: employeeForm.email, onChange: (event) => setEmployeeForm({ ...employeeForm, email: event.target.value }), className: "w-full p-2 text-xs border border-slate-300 rounded-lg", placeholder: "employee@company.com" })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 gap-3", children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Department *" }),
-            /* @__PURE__ */ jsx("input", { type: "text", required: true, maxLength: 150, value: employeeForm.department, onChange: (event) => setEmployeeForm({ ...employeeForm, department: event.target.value }), className: "w-full p-2 text-xs border border-slate-300 rounded-lg", placeholder: "Department" })
-          ] }),
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Designation *" }),
-            /* @__PURE__ */ jsx("input", { type: "text", required: true, maxLength: 150, value: employeeForm.designation, onChange: (event) => setEmployeeForm({ ...employeeForm, designation: event.target.value }), className: "w-full p-2 text-xs border border-slate-300 rounded-lg", placeholder: "Job title" })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Phone" }),
-          /* @__PURE__ */ jsx("input", { type: "tel", maxLength: 50, value: employeeForm.phone, onChange: (event) => setEmployeeForm({ ...employeeForm, phone: event.target.value }), className: "w-full p-2 text-xs border border-slate-300 rounded-lg", placeholder: "Optional" })
-        ] }),
-        createError && /* @__PURE__ */ jsx("p", { role: "alert", className: "text-xs text-red-600", children: createError }),
-        /* @__PURE__ */ jsxs("div", { className: "pt-3 flex items-center justify-end gap-2 border-t border-slate-100", children: [
-          /* @__PURE__ */ jsx("button", { type: "button", onClick: () => setShowAddModal(false), disabled: savingEmployee, className: "px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50", children: "Cancel" }),
-          /* @__PURE__ */ jsx("button", { type: "submit", disabled: savingEmployee, className: "px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs disabled:opacity-50", children: savingEmployee ? "Adding..." : "Add Employee" })
-        ] })
-      ] })
-    ] }) }),
-    /* @__PURE__ */ jsx("div", { className: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4", children: filtered.map((emp) => /* @__PURE__ */ jsxs(
-      "div",
-      {
-        onClick: () => handleSelectEmployee(emp),
-        className: "bg-white p-4 rounded-xl border border-slate-200 shadow-xs hover:border-indigo-300 transition-colors cursor-pointer flex flex-col justify-between",
-        children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsxs("div", { className: "flex items-start justify-between", children: [
-              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
-                /* @__PURE__ */ jsx("div", { className: "w-10 h-10 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold flex items-center justify-center text-xs", children: emp.full_name.charAt(0) }),
-                /* @__PURE__ */ jsxs("div", { children: [
-                  /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold text-slate-900", children: emp.full_name }),
-                  /* @__PURE__ */ jsx("span", { className: "text-[10px] font-mono text-indigo-600 font-semibold", children: emp.employee_id })
-                ] })
-              ] }),
-              /* @__PURE__ */ jsxs("span", { className: `px-2 py-0.5 rounded text-[10px] font-bold ${(emp.assigned_asset_count || 0) > 0 ? "bg-blue-50 text-blue-700 border border-blue-200" : "bg-slate-100 text-slate-500"}`, children: [
-                emp.assigned_asset_count || 0,
-                " Assets"
-              ] })
-            ] }),
-            /* @__PURE__ */ jsxs("div", { className: "mt-3 space-y-1.5 text-xs text-slate-600", children: [
-              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-                /* @__PURE__ */ jsx(Briefcase, { className: "w-3.5 h-3.5 text-slate-400 shrink-0" }),
-                /* @__PURE__ */ jsx("span", { className: "truncate", children: emp.designation })
-              ] }),
-              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-                /* @__PURE__ */ jsx(Building, { className: "w-3.5 h-3.5 text-slate-400 shrink-0" }),
-                /* @__PURE__ */ jsxs("span", { className: "truncate", children: [
-                  emp.department,
-                  " \xB7 ",
-                  emp.plant_name
-                ] })
-              ] }),
-              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-                /* @__PURE__ */ jsx(Mail, { className: "w-3.5 h-3.5 text-slate-400 shrink-0" }),
-                /* @__PURE__ */ jsx("span", { className: "truncate text-slate-500", children: emp.email })
-              ] })
-            ] })
-          ] }),
-          /* @__PURE__ */ jsxs("div", { className: "mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-indigo-600 font-semibold", children: [
-            /* @__PURE__ */ jsxs("span", { className: "flex items-center gap-1", children: [
-              /* @__PURE__ */ jsx(KeyRound, { className: "w-3 h-3 text-indigo-500" }),
-              "View Software Licenses"
-            ] }),
-            /* @__PURE__ */ jsx("span", { children: "\u2192" })
-          ] })
-        ]
-      },
-      emp.id
-    )) }),
-    selectedEmp && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl border border-slate-200 text-xs space-y-4", children: [
-      /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between pb-3 border-b border-slate-100", children: [
-        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
-          /* @__PURE__ */ jsx("div", { className: "w-10 h-10 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold flex items-center justify-center text-sm", children: selectedEmp.full_name.charAt(0) }),
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-slate-900", children: selectedEmp.full_name }),
-            /* @__PURE__ */ jsxs("span", { className: "text-[11px] text-slate-500 font-mono", children: [
-              selectedEmp.employee_id,
-              " \xB7 ",
-              selectedEmp.department,
-              " \xB7 ",
-              selectedEmp.plant_name
-            ] })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsx(
-          "button",
-          {
-            onClick: () => setSelectedEmp(null),
-            className: "p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100",
-            children: /* @__PURE__ */ jsx(X, { className: "w-4 h-4" })
-          }
-        )
-      ] }),
-      /* @__PURE__ */ jsxs("div", { children: [
-        /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between pb-2", children: [
-          /* @__PURE__ */ jsxs("h4", { className: "text-xs font-bold text-slate-900 flex items-center gap-1.5", children: [
-            /* @__PURE__ */ jsx(KeyRound, { className: "w-3.5 h-3.5 text-indigo-600" }),
-            "Assigned Software Licenses (",
-            empLicenses.length,
-            ")"
-          ] }),
-          /* @__PURE__ */ jsx(
-            "button",
-            {
-              onClick: () => {
-                setSelectedEmp(null);
-                onNavigate("/licenses/assignments");
-              },
-              className: "text-[11px] font-semibold text-indigo-600 hover:text-indigo-800",
-              children: "Manage Assignments \u2192"
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsx("div", { className: "border border-slate-200 rounded-xl overflow-hidden max-h-60 overflow-y-auto", children: /* @__PURE__ */ jsxs("table", { className: "w-full text-left text-[11px]", children: [
-          /* @__PURE__ */ jsx("thead", { className: "bg-slate-50 border-b border-slate-200 font-semibold text-slate-600", children: /* @__PURE__ */ jsxs("tr", { children: [
-            /* @__PURE__ */ jsx("th", { className: "p-2.5", children: "Software Name" }),
-            /* @__PURE__ */ jsx("th", { className: "p-2.5", children: "License Code" }),
-            /* @__PURE__ */ jsx("th", { className: "p-2.5", children: "Category" }),
-            /* @__PURE__ */ jsx("th", { className: "p-2.5", children: "Assigned Date" }),
-            /* @__PURE__ */ jsx("th", { className: "p-2.5", children: "Device" }),
-            /* @__PURE__ */ jsx("th", { className: "p-2.5", children: "Status" })
-          ] }) }),
-          /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-slate-100", children: loadingLicenses ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 6, className: "p-4 text-center text-slate-400", children: "Loading licenses..." }) }) : empLicenses.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", { colSpan: 6, className: "p-4 text-center text-slate-400", children: "No software licenses currently assigned to this personnel." }) }) : empLicenses.map((lic) => /* @__PURE__ */ jsxs("tr", { children: [
-            /* @__PURE__ */ jsxs("td", { className: "p-2.5", children: [
-              /* @__PURE__ */ jsx("span", { className: "font-semibold text-slate-900 block", children: lic.software_name }),
-              /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-slate-500 font-mono", children: [
-                "v",
-                lic.version
-              ] })
-            ] }),
-            /* @__PURE__ */ jsx("td", { className: "p-2.5 font-mono font-bold text-indigo-700", children: lic.license_code }),
-            /* @__PURE__ */ jsx("td", { className: "p-2.5 text-slate-600", children: lic.category_name }),
-            /* @__PURE__ */ jsx("td", { className: "p-2.5 font-mono text-slate-600", children: lic.assignment_date }),
-            /* @__PURE__ */ jsx("td", { className: "p-2.5 font-mono text-slate-800", children: lic.asset_number || "BYOD / Cloud" }),
-            /* @__PURE__ */ jsx("td", { className: "p-2.5", children: /* @__PURE__ */ jsx("span", { className: `px-1.5 py-0.5 rounded text-[10px] font-bold ${lic.assignment_status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`, children: lic.assignment_status }) })
-          ] }, lic.assignment_id)) })
-        ] }) })
-      ] }),
-      /* @__PURE__ */ jsx("div", { className: "pt-2 flex justify-end", children: /* @__PURE__ */ jsx(
-        "button",
-        {
-          onClick: () => setSelectedEmp(null),
-          className: "px-3.5 py-1.5 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50 font-medium",
-          children: "Close"
-        }
-      ) })
-    ] }) })
-  ] });
+      .catch((requestError) => {
+        if (active) setError(requestError.message || "Unable to load users.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    api.getCategories()
+      .then((response) => {
+        if (active) setCategories(response.categories || []);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || "Unable to load categories.");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredUsers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return users;
+    return users.filter((user) =>
+      user.full_name.toLowerCase().includes(query) ||
+      user.employee_id.toLowerCase().includes(query) ||
+      user.role.toLowerCase().includes(query)
+    );
+  }, [users, search]);
+
+  const openDetails = (user) => {
+    setError("");
+    setNotice("");
+    setSelectedUser(user);
+    setCategoryIds(user.category_ids || []);
+    setResetPasswordOpen(false);
+  };
+
+  const handleCreateUser = async (event) => {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    if (form.password !== form.confirm_password) {
+      setError("Password and confirmation do not match.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const response = await api.createUser(form);
+      setUsers((current) => [...current, response.user].sort((a, b) => a.full_name.localeCompare(b.full_name)));
+      setForm(emptyForm);
+      setShowAddModal(false);
+      setNotice(`User created. Share ${response.user.employee_id} and the password securely.`);
+    } catch (requestError) {
+      setError(requestError.message || "Unable to create user.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteUser = async (user) => {
+    if (!window.confirm(`Delete user ${user.full_name} (${user.employee_id})?`)) return;
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      await api.deleteUser(user.id);
+      setUsers((current) => current.filter((entry) => entry.id !== user.id));
+      if (selectedUser?.id === user.id) setSelectedUser(null);
+      setNotice(`${user.full_name} was deleted.`);
+    } catch (requestError) {
+      setError(requestError.message || "Unable to delete user.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveCategories = async () => {
+    if (!selectedUser) return;
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      const response = await api.updateUserCategories(selectedUser.id, categoryIds);
+      setUsers((current) => current.map((user) => user.id === response.user.id ? response.user : user));
+      setSelectedUser(response.user);
+      setNotice("Manager categories updated.");
+    } catch (requestError) {
+      setError(requestError.message || "Unable to update categories.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResetPassword = async (event) => {
+    event.preventDefault();
+    if (!selectedUser) return;
+    setError("");
+    setNotice("");
+    if (resetPassword !== confirmResetPassword) {
+      setError("Password and confirmation do not match.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await api.resetUserPassword(selectedUser.id, {
+        password: resetPassword,
+        confirm_password: confirmResetPassword
+      });
+      setResetPassword("");
+      setConfirmResetPassword("");
+      setResetPasswordOpen(false);
+      setNotice("Password reset successfully. The password is not displayed or stored in this page.");
+    } catch (requestError) {
+      setError(requestError.message || "Unable to reset password.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 p-6">
+      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">RoleDesk</h1>
+          <p className="mt-1 text-xs text-slate-500">Manage login accounts, roles, and manager category access.</p>
+        </div>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setNotice("");
+              setForm(emptyForm);
+              setShowAddModal(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
+          >
+            <Plus className="h-4 w-4" />
+            Add User
+          </button>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+        <label className="relative block w-full max-w-sm">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search name, employee ID, or role..."
+            className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+          />
+        </label>
+        <span className="shrink-0 text-xs text-slate-500">{filteredUsers.length} users</span>
+      </div>
+
+      {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+      {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{notice}</p>}
+      {loading ? (
+        <p className="py-12 text-center text-sm text-slate-500">Loading users...</p>
+      ) : filteredUsers.length === 0 ? (
+        <p className="py-12 text-center text-sm text-slate-500">{search ? "No users match that search." : "No users found."}</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredUsers.map((user) => (
+            <article key={user.id} className="relative rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300 hover:shadow-md">
+              <button
+                type="button"
+                onClick={() => openDetails(user)}
+                className="block w-full rounded-lg pr-9 text-left focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                aria-label={`View ${user.full_name} details`}
+              >
+                <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-indigo-50 text-indigo-700">
+                  <UserRound className="h-5 w-5" />
+                </span>
+                <span className="block truncate text-base font-semibold text-slate-900">{user.full_name}</span>
+                <span className="mt-1 block text-sm font-medium text-indigo-700">{user.role}</span>
+                <span className="mt-3 block text-xs font-medium uppercase tracking-wide text-slate-400">Employee ID</span>
+                <span className="mt-0.5 block font-mono text-sm font-semibold text-slate-700">{user.employee_id}</span>
+              </button>
+              {isAdmin && user.id !== currentUser?.id && (
+                <button
+                  type="button"
+                  title={`Delete ${user.full_name}`}
+                  aria-label={`Delete ${user.full_name}`}
+                  disabled={saving}
+                  onClick={() => handleDeleteUser(user)}
+                  className="absolute right-4 top-4 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="add-user-heading" className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 id="add-user-heading" className="text-lg font-bold text-slate-900">Add User</h2>
+                <p className="mt-1 text-sm text-slate-500">New users sign in with their employee ID and password.</p>
+              </div>
+              <button type="button" onClick={() => setShowAddModal(false)} aria-label="Close form" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateUser} className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="space-y-1.5 text-sm font-medium text-slate-700">
+                  Full name
+                  <input required maxLength={150} value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                </label>
+                <label className="space-y-1.5 text-sm font-medium text-slate-700">
+                  Employee ID
+                  <input required maxLength={50} autoCapitalize="characters" value={form.employee_id} onChange={(event) => setForm({ ...form, employee_id: event.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                </label>
+              </div>
+              <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                Role
+                <select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value, category_ids: event.target.value === "IT Manager" ? form.category_ids : [] })} className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100">
+                  {roles.map((role) => <option key={role} value={role}>{role}</option>)}
+                </select>
+              </label>
+              {form.role === "IT Manager" && (
+                <div className="space-y-1.5 text-sm font-medium text-slate-700">
+                  <span>Assigned categories</span>
+                  <CategoryPicker categories={categories} selectedIds={form.category_ids} onChange={(category_ids) => setForm({ ...form, category_ids })} />
+                </div>
+              )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="space-y-1.5 text-sm font-medium text-slate-700">
+                  New password
+                  <input required type="password" minLength={12} autoComplete="new-password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                </label>
+                <label className="space-y-1.5 text-sm font-medium text-slate-700">
+                  Confirm password
+                  <input required type="password" minLength={12} autoComplete="new-password" value={form.confirm_password} onChange={(event) => setForm({ ...form, confirm_password: event.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                </label>
+              </div>
+              {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <button type="button" onClick={() => setShowAddModal(false)} disabled={saving} className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+                <button type="submit" disabled={saving} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">{saving ? "Creating..." : "Create User"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {selectedUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="user-detail-heading" className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 id="user-detail-heading" className="text-lg font-bold text-slate-900">{selectedUser.full_name}</h2>
+                <p className="mt-1 text-sm font-medium text-indigo-700">{selectedUser.role} · {selectedUser.employee_id}</p>
+              </div>
+              <button type="button" onClick={() => setSelectedUser(null)} aria-label="Close user details" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-3 text-sm">
+              <p className="flex items-center gap-2 text-slate-600"><ShieldCheck className="h-4 w-4 text-slate-400" />Role: {selectedUser.role}</p>
+              <p className="flex items-center gap-2 text-slate-600"><UserRound className="h-4 w-4 text-slate-400" />Employee ID: {selectedUser.employee_id}</p>
+              {selectedUser.email && <p className="flex items-center gap-2 text-slate-600"><Mail className="h-4 w-4 text-slate-400" />{selectedUser.email}</p>}
+              <p className="flex items-center gap-2 text-slate-600"><CalendarDays className="h-4 w-4 text-slate-400" />Created: {new Date(selectedUser.created_at).toLocaleDateString()}</p>
+            </div>
+
+            {selectedUser.role === "IT Manager" && (
+              <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+                <div className="text-sm font-semibold text-slate-800">Assigned categories</div>
+                <CategoryPicker categories={categories} selectedIds={categoryIds} onChange={setCategoryIds} />
+                {isAdmin && (
+                  <button type="button" onClick={handleSaveCategories} disabled={saving} className="rounded-lg border border-indigo-200 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">
+                    {saving ? "Saving..." : "Save categories"}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isAdmin && (
+              <div className="mt-5 border-t border-slate-100 pt-4">
+                {!resetPasswordOpen ? (
+                  <button type="button" onClick={() => { setError(""); setNotice(""); setResetPasswordOpen(true); }} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    <KeyRound className="h-4 w-4" />
+                    Change user password
+                  </button>
+                ) : (
+                  <form onSubmit={handleResetPassword} className="space-y-3">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Lock className="h-4 w-4" />Set a new password</h3>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <input required type="password" minLength={12} autoComplete="new-password" aria-label="New password" placeholder="New password" value={resetPassword} onChange={(event) => setResetPassword(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                      <input required type="password" minLength={12} autoComplete="new-password" aria-label="Confirm new password" placeholder="Confirm new password" value={confirmResetPassword} onChange={(event) => setConfirmResetPassword(event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => setResetPasswordOpen(false)} disabled={saving} className="rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-100">Cancel</button>
+                      <button type="submit" disabled={saving} className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">{saving ? "Saving..." : "Save password"}</button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+            {error && <p role="alert" className="mt-4 text-sm text-rose-600">{error}</p>}
+            {notice && <p role="status" className="mt-4 text-sm text-emerald-700">{notice}</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
-export {
-  Employees
-};
+
+export { Employees };

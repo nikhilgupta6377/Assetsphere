@@ -2,19 +2,30 @@ import { jsx, jsxs } from "react/jsx-runtime";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { X, Printer, CheckCircle } from "lucide-react";
+import { createAssetQrPayload } from "../utils/assetQr.js";
 const PrintLabelModal = ({ asset, onClose }) => {
   const [qrDataUrl, setQrDataUrl] = useState("");
+  const [qrError, setQrError] = useState("");
   useEffect(() => {
     if (!asset) return;
-    QRCode.toDataURL(asset.asset_number, {
+    let active = true;
+    setQrDataUrl("");
+    setQrError("");
+    QRCode.toDataURL(createAssetQrPayload(asset), {
       width: 200,
       margin: 1,
-      errorCorrectionLevel: "H",
+      errorCorrectionLevel: "L",
       color: {
         dark: "#0f172a",
         light: "#ffffff"
       }
-    }).then(setQrDataUrl);
+    }).then((dataUrl) => {
+      if (active) setQrDataUrl(dataUrl);
+    }).catch((error) => {
+      console.error("Failed to generate full asset QR:", error);
+      if (active) setQrError("Could not encode all asset details in a QR code.");
+    });
+    return () => { active = false; };
   }, [asset]);
   if (!asset) return null;
   const handlePrint = () => {
@@ -50,7 +61,7 @@ const PrintLabelModal = ({ asset, onClose }) => {
               /* @__PURE__ */ jsx("span", { className: "text-[10px] font-medium text-slate-500 tracking-wide", children: asset.plant_name || "Enterprise" })
             ] }),
             /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-4 w-full", children: [
-              /* @__PURE__ */ jsx("div", { className: "w-28 h-28 shrink-0 bg-white p-1 border border-slate-200 rounded-md flex items-center justify-center", children: qrDataUrl ? /* @__PURE__ */ jsx("img", { src: qrDataUrl, alt: `QR for ${asset.asset_number}`, className: "w-full h-full object-contain" }) : /* @__PURE__ */ jsx("div", { className: "w-8 h-8 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" }) }),
+              /* @__PURE__ */ jsx("div", { className: "w-28 h-28 shrink-0 bg-white p-1 border border-slate-200 rounded-md flex items-center justify-center", children: qrDataUrl ? /* @__PURE__ */ jsx("img", { src: qrDataUrl, alt: `QR for ${asset.asset_number}`, className: "w-full h-full object-contain" }) : qrError ? /* @__PURE__ */ jsx("span", { role: "alert", className: "text-center text-[10px] text-rose-700", children: qrError }) : /* @__PURE__ */ jsx("div", { className: "w-8 h-8 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" }) }),
               /* @__PURE__ */ jsxs("div", { className: "flex-1 flex flex-col justify-center min-w-0", children: [
                 /* @__PURE__ */ jsx("span", { className: "text-[11px] font-bold text-slate-400 uppercase tracking-wider", children: "Asset Number" }),
                 /* @__PURE__ */ jsx("span", { className: "text-base font-bold font-mono tracking-tight text-slate-950 truncate", children: asset.asset_number }),

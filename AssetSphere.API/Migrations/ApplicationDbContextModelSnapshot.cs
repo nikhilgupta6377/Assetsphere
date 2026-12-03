@@ -155,6 +155,11 @@ namespace AssetSphere.API.Migrations
                         .HasColumnType("nvarchar(150)")
                         .HasColumnName("current_custodian");
 
+                    b.Property<string>("DashboardLocationId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("dashboard_location_id");
+
                     b.Property<string>("DepartmentId")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)")
@@ -259,6 +264,8 @@ namespace AssetSphere.API.Migrations
                         .HasColumnName("warranty_start");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DashboardLocationId");
 
                     b.HasIndex("LocationId");
 
@@ -499,6 +506,99 @@ namespace AssetSphere.API.Migrations
                         .IsUnique();
 
                     b.ToTable("asset_categories", (string)null);
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDashboardField", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CategoryId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("(sysdatetime())");
+
+                    b.Property<string>("DashboardStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("dashboard_status");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CategoryId", "DashboardStatus", "Name" }, "UQ_asset_dashboard_fields_category_status_name")
+                        .IsUnique();
+
+                    b.ToTable("asset_dashboard_fields", (string)null);
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDashboardSubfield", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("(sysdatetime())");
+
+                    b.Property<string>("FieldId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("field_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "FieldId", "Name" }, "UQ_asset_dashboard_subfields_field_name")
+                        .IsUnique();
+
+                    b.ToTable("asset_dashboard_subfields", (string)null);
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDashboardSubfieldAssignment", b =>
+                {
+                    b.Property<string>("AssetId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)")
+                        .HasColumnName("asset_id");
+
+                    b.Property<string>("SubfieldId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("subfield_id");
+
+                    b.HasKey("AssetId", "SubfieldId");
+
+                    b.HasIndex(new[] { "SubfieldId" }, "IX_asset_dashboard_subfield_assignments_subfield_id");
+
+                    b.ToTable("asset_dashboard_subfield_assignments", (string)null);
                 });
 
             modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDisposal", b =>
@@ -1057,6 +1157,70 @@ namespace AssetSphere.API.Migrations
                     b.ToTable("audit_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.CategoryTechnicalSpecificationField", b =>
+                {
+                    b.Property<string>("CategoryId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("category_id");
+
+                    b.Property<string>("FieldId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("field_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("display_order");
+
+                    b.Property<string>("FieldType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("field_type");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<bool>("IsRequired")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_required");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("OptionsJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("options_json");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("ValidationRulesJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("validation_rules_json");
+
+                    b.HasKey("CategoryId", "FieldId")
+                        .HasName("PK_category_technical_specification_fields");
+
+                    b.HasIndex(new[] { "FieldId" }, "idx_category_technical_specification_fields_field");
+
+                    b.ToTable("category_technical_specification_fields", (string)null);
+                });
+
             modelBuilder.Entity("AssetSphere.API.Data.Entities.Department", b =>
                 {
                     b.Property<string>("Id")
@@ -1101,19 +1265,16 @@ namespace AssetSphere.API.Migrations
                         .HasColumnName("id");
 
                     b.Property<string>("Department")
-                        .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)")
                         .HasColumnName("department");
 
                     b.Property<string>("Designation")
-                        .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)")
                         .HasColumnName("designation");
 
                     b.Property<string>("Email")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)")
                         .HasColumnName("email");
@@ -1154,7 +1315,8 @@ namespace AssetSphere.API.Migrations
                     b.HasIndex("PlantId");
 
                     b.HasIndex(new[] { "Email" }, "UQ_employees_email")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[email] IS NOT NULL");
 
                     b.HasIndex(new[] { "EmployeeId" }, "UQ_employees_empid")
                         .IsUnique();
@@ -1341,6 +1503,77 @@ namespace AssetSphere.API.Migrations
                     b.HasIndex("VendorId");
 
                     b.ToTable("license_renewals", (string)null);
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.LicenseRenewalApprovalRequest", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("DecisionByUserId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("decision_by_user_id");
+
+                    b.Property<string>("DecisionRemarks")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("decision_remarks");
+
+                    b.Property<string>("EmailError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("email_error");
+
+                    b.Property<DateTime?>("EmailSentAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("email_sent_at");
+
+                    b.Property<string>("EmailSentTo")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("email_sent_to");
+
+                    b.Property<DateOnly>("ExpiryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expiry_date");
+
+                    b.Property<string>("LicenseId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)")
+                        .HasColumnName("license_id");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Pending")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DecisionByUserId");
+
+                    b.HasIndex(new[] { "LicenseId", "ExpiryDate" }, "UQ_license_renewal_approval_expiry")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "Status" }, "idx_license_renewal_approval_status");
+
+                    b.ToTable("license_renewal_approval_requests", (string)null);
                 });
 
             modelBuilder.Entity("AssetSphere.API.Data.Entities.LicenseRequest", b =>
@@ -1540,12 +1773,88 @@ namespace AssetSphere.API.Migrations
                     b.ToTable("locations", (string)null);
                 });
 
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.MaintenanceApprovalSetting", b =>
+                {
+                    b.Property<string>("PlantId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("plant_id");
+
+                    b.Property<string>("ApproverEmail")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)")
+                        .HasColumnName("approver_email");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("PlantId");
+
+                    b.ToTable("maintenance_approval_settings", (string)null);
+                });
+
             modelBuilder.Entity("AssetSphere.API.Data.Entities.MaintenanceTicket", b =>
                 {
                     b.Property<string>("Id")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)")
                         .HasColumnName("id");
+
+                    b.Property<string>("ApprovalApproverEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)")
+                        .HasColumnName("approval_approver_email");
+
+                    b.Property<string>("ApprovalApproverUserId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("approval_approver_user_id");
+
+                    b.Property<string>("ApprovalComments")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("approval_comments");
+
+                    b.Property<DateTime?>("ApprovalDecidedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("approval_decided_at");
+
+                    b.Property<string>("ApprovalDecisionByEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)")
+                        .HasColumnName("approval_decision_by_email");
+
+                    b.Property<string>("ApprovalDecisionByUserId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("approval_decision_by_user_id");
+
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Approved")
+                        .HasColumnName("approval_status");
+
+                    b.Property<DateTime?>("ApprovalTokenExpiresAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("approval_token_expires_at");
+
+                    b.Property<string>("ApprovalTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("approval_token_hash");
 
                     b.Property<string>("AssetId")
                         .IsRequired()
@@ -1645,6 +1954,8 @@ namespace AssetSphere.API.Migrations
 
                     b.HasIndex(new[] { "TicketNumber" }, "UQ_maintenance_ticket_number")
                         .IsUnique();
+
+                    b.HasIndex(new[] { "ApprovalStatus" }, "idx_maintenance_approval_status");
 
                     b.HasIndex(new[] { "AssetId" }, "idx_maintenance_asset");
 
@@ -2114,6 +2425,71 @@ namespace AssetSphere.API.Migrations
                     b.ToTable("software_licenses", (string)null);
                 });
 
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.TechnicalSpecificationField", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("display_order");
+
+                    b.Property<string>("FieldKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("field_key");
+
+                    b.Property<string>("FieldType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("field_type");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<bool>("IsRequired")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_required");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("OptionsJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("options_json");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("ValidationRulesJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("validation_rules_json");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "FieldKey" }, "UQ_technical_specification_fields_key")
+                        .IsUnique();
+
+                    b.ToTable("technical_specification_fields", (string)null);
+                });
+
             modelBuilder.Entity("AssetSphere.API.Data.Entities.User", b =>
                 {
                     b.Property<string>("Id")
@@ -2139,16 +2515,27 @@ namespace AssetSphere.API.Migrations
                         .HasColumnName("department_id");
 
                     b.Property<string>("Email")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)")
                         .HasColumnName("email");
+
+                    b.Property<string>("EmployeeId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("employee_id");
 
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)")
                         .HasColumnName("full_name");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -2181,9 +2568,39 @@ namespace AssetSphere.API.Migrations
                     b.HasIndex("PlantId");
 
                     b.HasIndex(new[] { "Email" }, "UQ_users_email")
+                        .IsUnique()
+                        .HasFilter("[email] IS NOT NULL");
+
+                    b.HasIndex(new[] { "EmployeeId" }, "UQ_users_employee_id")
                         .IsUnique();
 
                     b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.UserAssetCategory", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("CategoryId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("(sysdatetime())");
+
+                    b.HasKey("UserId", "CategoryId");
+
+                    b.HasIndex(new[] { "CategoryId" }, "IX_user_asset_categories_category_id");
+
+                    b.ToTable("user_asset_categories", (string)null);
                 });
 
             modelBuilder.Entity("AssetSphere.API.Data.Entities.Vendor", b =>
@@ -2260,6 +2677,12 @@ namespace AssetSphere.API.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_assets_category");
 
+                    b.HasOne("AssetSphere.API.Data.Entities.AssetDashboardField", "DashboardLocation")
+                        .WithMany("DashboardAssets")
+                        .HasForeignKey("DashboardLocationId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_assets_dashboard_location");
+
                     b.HasOne("AssetSphere.API.Data.Entities.Location", "Location")
                         .WithMany("Assets")
                         .HasForeignKey("LocationId")
@@ -2277,6 +2700,8 @@ namespace AssetSphere.API.Migrations
                         .HasConstraintName("FK_assets_vendor");
 
                     b.Navigation("Category");
+
+                    b.Navigation("DashboardLocation");
 
                     b.Navigation("Location");
 
@@ -2329,6 +2754,51 @@ namespace AssetSphere.API.Migrations
                     b.Navigation("Asset");
 
                     b.Navigation("AuditSession");
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDashboardField", b =>
+                {
+                    b.HasOne("AssetSphere.API.Data.Entities.AssetCategory", "Category")
+                        .WithMany("DashboardFields")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_dashboard_fields_category");
+
+                    b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDashboardSubfield", b =>
+                {
+                    b.HasOne("AssetSphere.API.Data.Entities.AssetDashboardField", "Field")
+                        .WithMany("Subfields")
+                        .HasForeignKey("FieldId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_dashboard_subfields_field");
+
+                    b.Navigation("Field");
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDashboardSubfieldAssignment", b =>
+                {
+                    b.HasOne("AssetSphere.API.Data.Entities.Asset", "Asset")
+                        .WithMany("DashboardSubfieldAssignments")
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_dashboard_subfield_assignments_asset");
+
+                    b.HasOne("AssetSphere.API.Data.Entities.AssetDashboardSubfield", "Subfield")
+                        .WithMany("Assignments")
+                        .HasForeignKey("SubfieldId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_asset_dashboard_subfield_assignments_subfield");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Subfield");
                 });
 
             modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDisposal", b =>
@@ -2440,6 +2910,25 @@ namespace AssetSphere.API.Migrations
                     b.Navigation("Plant");
                 });
 
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.CategoryTechnicalSpecificationField", b =>
+                {
+                    b.HasOne("AssetSphere.API.Data.Entities.AssetCategory", "Category")
+                        .WithMany("TechnicalSpecificationFields")
+                        .HasForeignKey("CategoryId")
+                        .IsRequired()
+                        .HasConstraintName("FK_category_technical_spec_fields_category");
+
+                    b.HasOne("AssetSphere.API.Data.Entities.TechnicalSpecificationField", "Field")
+                        .WithMany("Categories")
+                        .HasForeignKey("FieldId")
+                        .IsRequired()
+                        .HasConstraintName("FK_category_technical_spec_fields_field");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Field");
+                });
+
             modelBuilder.Entity("AssetSphere.API.Data.Entities.Department", b =>
                 {
                     b.HasOne("AssetSphere.API.Data.Entities.Plant", "Plant")
@@ -2533,6 +3022,24 @@ namespace AssetSphere.API.Migrations
                     b.Navigation("RenewedByUser");
 
                     b.Navigation("Vendor");
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.LicenseRenewalApprovalRequest", b =>
+                {
+                    b.HasOne("AssetSphere.API.Data.Entities.User", "DecisionByUser")
+                        .WithMany()
+                        .HasForeignKey("DecisionByUserId")
+                        .HasConstraintName("FK_license_renewal_approval_decision_user");
+
+                    b.HasOne("AssetSphere.API.Data.Entities.SoftwareLicense", "License")
+                        .WithMany()
+                        .HasForeignKey("LicenseId")
+                        .IsRequired()
+                        .HasConstraintName("FK_license_renewal_approval_license");
+
+                    b.Navigation("DecisionByUser");
+
+                    b.Navigation("License");
                 });
 
             modelBuilder.Entity("AssetSphere.API.Data.Entities.LicenseRequest", b =>
@@ -2726,6 +3233,27 @@ namespace AssetSphere.API.Migrations
                     b.Navigation("Plant");
                 });
 
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.UserAssetCategory", b =>
+                {
+                    b.HasOne("AssetSphere.API.Data.Entities.AssetCategory", "Category")
+                        .WithMany("AssignedUsers")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_user_asset_categories_category");
+
+                    b.HasOne("AssetSphere.API.Data.Entities.User", "User")
+                        .WithMany("AssignedCategories")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_user_asset_categories_user");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("AssetSphere.API.Data.Entities.Asset", b =>
                 {
                     b.Navigation("AssetAssignments");
@@ -2739,6 +3267,8 @@ namespace AssetSphere.API.Migrations
                     b.Navigation("AssetSpecification");
 
                     b.Navigation("AssetTransfers");
+
+                    b.Navigation("DashboardSubfieldAssignments");
 
                     b.Navigation("LicenseAssignments");
 
@@ -2755,7 +3285,25 @@ namespace AssetSphere.API.Migrations
 
                     b.Navigation("Assets");
 
+                    b.Navigation("AssignedUsers");
+
+                    b.Navigation("DashboardFields");
+
                     b.Navigation("PurchaseOrderItems");
+
+                    b.Navigation("TechnicalSpecificationFields");
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDashboardField", b =>
+                {
+                    b.Navigation("DashboardAssets");
+
+                    b.Navigation("Subfields");
+                });
+
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetDashboardSubfield", b =>
+                {
+                    b.Navigation("Assignments");
                 });
 
             modelBuilder.Entity("AssetSphere.API.Data.Entities.AssetRequest", b =>
@@ -2850,8 +3398,15 @@ namespace AssetSphere.API.Migrations
                     b.Navigation("LicenseRequests");
                 });
 
+            modelBuilder.Entity("AssetSphere.API.Data.Entities.TechnicalSpecificationField", b =>
+                {
+                    b.Navigation("Categories");
+                });
+
             modelBuilder.Entity("AssetSphere.API.Data.Entities.User", b =>
                 {
+                    b.Navigation("AssignedCategories");
+
                     b.Navigation("LicenseAssignments");
 
                     b.Navigation("LicenseRenewals");

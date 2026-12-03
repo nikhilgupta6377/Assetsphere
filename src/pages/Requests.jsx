@@ -154,15 +154,15 @@ const Requests = ({ onNavigate }) => {
       setActionLoading(false);
     }
   };
-  const canApprove = user?.role === "Admin" || user?.role === "IT Support" || user?.role === "IT Manager" || user?.role === "IT Supervisor";
-  const canAllocate = user?.role === "Admin" || user?.role === "IT Support" || user?.role === "IT Engineer" || user?.role === "Store Manager";
+  const canApprove = user?.role === "Admin" || user?.role === "IT Manager";
+  const canAllocate = user?.role === "Admin" || user?.role === "IT Manager";
   return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
       /* @__PURE__ */ jsxs("div", { children: [
         /* @__PURE__ */ jsx("h1", { className: "text-xl font-bold tracking-tight text-slate-900", children: "Asset Requests & Allocation Portal" }),
         /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Submit equipment requisitions, review approvals, verify availability, and execute physical handovers." })
       ] }),
-      /* @__PURE__ */ jsxs(
+      user?.role !== "IT Supporter" && /* @__PURE__ */ jsxs(
         "button",
         {
           onClick: () => setShowCreateModal(true),

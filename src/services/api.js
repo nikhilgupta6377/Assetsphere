@@ -10,8 +10,9 @@ function clearAuthToken() {
 }
 async function request(endpoint, options = {}) {
   const token = getAuthToken();
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const headers = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...options.headers || {}
   };
   if (token) {
@@ -43,8 +44,20 @@ async function request(endpoint, options = {}) {
 }
 const api = {
   // Auth
-  login: (email, pass) => request("/auth/login", { method: "POST", body: JSON.stringify({ email, password: pass }) }),
+  login: (employeeId, pass) => request("/auth/login", { method: "POST", body: JSON.stringify({ employee_id: employeeId, password: pass }) }),
   getMe: () => request("/auth/me"),
+  changePassword: (data) => request("/auth/change-password", { method: "POST", body: JSON.stringify(data) }),
+  getUsers: () => request("/users"),
+  createUser: (data) => request("/users", { method: "POST", body: JSON.stringify(data) }),
+  deleteUser: (id) => request(`/users/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  updateUserCategories: (id, categoryIds) => request(`/users/${encodeURIComponent(id)}/categories`, {
+    method: "PUT",
+    body: JSON.stringify({ category_ids: categoryIds })
+  }),
+  resetUserPassword: (id, data) => request(`/users/${encodeURIComponent(id)}/password`, {
+    method: "PUT",
+    body: JSON.stringify(data)
+  }),
   // Meta
   getDepartments: () => request("/meta/departments"),
   getLocations: () => request("/meta/locations"),
@@ -54,6 +67,11 @@ const api = {
   getModels: (categoryId) => request(`/meta/models${categoryId ? `?category_id=${categoryId}` : ""}`),
   getEmployees: () => request("/meta/employees"),
   createEmployee: (data) => request("/meta/employees", { method: "POST", body: JSON.stringify(data) }),
+  deleteEmployee: (id) => request(`/meta/employees/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  deleteEmployees: (employeeIds) => request("/meta/employees/bulk-delete", {
+    method: "POST",
+    body: JSON.stringify({ employee_ids: employeeIds })
+  }),
   getVendors: () => request("/meta/vendors"),
   createVendor: (data) => request("/meta/vendors", { method: "POST", body: JSON.stringify(data) }),
   // Assets
@@ -61,12 +79,39 @@ const api = {
     const query = new URLSearchParams(params).toString();
     return request(`/assets?${query}`);
   },
+  getNextAssetNumber: (categoryId, dashboardLocationId) => {
+    const params = { category_id: categoryId };
+    if (dashboardLocationId) params.dashboard_location_id = dashboardLocationId;
+    const query = new URLSearchParams(params).toString();
+    return request(`/assets/next-number?${query}`);
+  },
   getAsset: (id) => request(`/assets/${id}`),
   lookupAsset: (query) => request(`/assets/lookup/${encodeURIComponent(query)}`),
   createAsset: (data) => request("/assets", { method: "POST", body: JSON.stringify(data) }),
   updateAsset: (id, data) => request(`/assets/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteAsset: (id) => request(`/assets/${encodeURIComponent(id)}`, { method: "DELETE" }),
   retireAsset: (id, data) => request(`/assets/${id}/retire`, { method: "POST", body: JSON.stringify(data) }),
   getAssetQR: (id) => request(`/assets/${id}/qr`),
+  getAssetDashboardLocations: (categoryId, status) => {
+    const query = new URLSearchParams({ category_id: categoryId, status }).toString();
+    return request(`/asset-dashboard/locations?${query}`);
+  },
+  getDashboardLocationAssets: (locationId) =>
+    request(`/asset-dashboard/locations/${encodeURIComponent(locationId)}/assets`),
+  createAssetDashboardLocation: (data) => request("/asset-dashboard/locations", {
+    method: "POST",
+    body: JSON.stringify(data)
+  }),
+  moveAssetToDashboardLocation: (assetId, locationId) => request(
+    `/asset-dashboard/locations/assets/${encodeURIComponent(assetId)}/location`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ location_id: locationId })
+    }
+  ),
+  deleteAssetDashboardLocation: (id) => request(`/asset-dashboard/locations/${encodeURIComponent(id)}`, {
+    method: "DELETE"
+  }),
   getTechnicalSpecificationFields: (categoryId) => request(`/technical-specifications?category_id=${encodeURIComponent(categoryId)}`),
   createTechnicalSpecificationField: (data) => request("/technical-specifications", { method: "POST", body: JSON.stringify(data) }),
   updateTechnicalSpecificationField: (id, data) => request(`/technical-specifications/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -91,7 +136,14 @@ const api = {
     const query = new URLSearchParams(params).toString();
     return request(`/assignments?${query}`);
   },
+  lookupEmployee: (employeeId) =>
+    request(`/assignments/employee-lookup?employee_id=${encodeURIComponent(employeeId)}`),
   createAssignment: (data) => request("/assignments", { method: "POST", body: JSON.stringify(data) }),
+  reassignAsset: (assetId, data) =>
+    request(`/assignments/assets/${encodeURIComponent(assetId)}/reassign`, {
+      method: "POST",
+      body: JSON.stringify(data)
+    }),
   returnAssignment: (id, data) => request(`/assignments/${id}/return`, { method: "POST", body: JSON.stringify(data) }),
   // Maintenance
   getMaintenanceTickets: (params = {}) => {
@@ -163,6 +215,7 @@ const api = {
   getLicense: (id) => request(`/licenses/${id}`),
   revealLicenseKey: (id) => request(`/licenses/${id}/key`),
   createLicense: (data) => request("/licenses", { method: "POST", body: JSON.stringify(data) }),
+  importLicenseSpreadsheet: (formData) => request("/licenses/import/spreadsheet", { method: "POST", body: formData }),
   updateLicense: (id, data) => request(`/licenses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteLicense: (id) => request(`/licenses/${id}`, { method: "DELETE" }),
   getLicenseAssignments: (params = {}) => {

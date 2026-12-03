@@ -178,7 +178,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("categories")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateCategory(
         [FromBody] CreateSoftwareCategoryRequest request,
         CancellationToken cancellationToken)
@@ -312,7 +312,7 @@ public sealed class LicensesController(
     }
 
     [HttpGet("{id}/key")]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetLicenseKey(string id, CancellationToken cancellationToken)
     {
         var license = await db.SoftwareLicenses
@@ -327,8 +327,226 @@ public sealed class LicensesController(
         return Ok(new { license_key = license.LicenseKey });
     }
 
+    [HttpPost("import/spreadsheet")]
+    [Authorize(Roles = "Admin")]
+    [RequestSizeLimit(10_000_000)]
+    public async Task<IActionResult> ImportSpreadsheet(
+        [FromForm] IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new { error = "Choose a non-empty .xlsx spreadsheet to import." });
+        if (!Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "Only .xlsx spreadsheets are supported." });
+
+        using var stream = file.OpenReadStream();
+        using var workbook = new XLWorkbook(stream);
+        var worksheet = workbook.Worksheets.FirstOrDefault();
+        if (worksheet is null)
+            return BadRequest(new { error = "The spreadsheet does not contain a worksheet." });
+
+        var columns = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var cell in worksheet.Row(1).CellsUsed())
+        {
+            var header = NormalizeHeader(cell.GetString());
+            if (!string.IsNullOrEmpty(header) && !columns.TryAdd(header, cell.Address.ColumnNumber))
+                return BadRequest(new { error = $"The spreadsheet contains a duplicate '{cell.GetString()}' column." });
+        }
+
+        var requiredHeaders = new[]
+        {
+            "softwarename", "licensekey", "pono", "totalseats", "usedseats", "expirydate"
+        };
+        var missingHeaders = requiredHeaders.Where(header => !columns.ContainsKey(header)).ToArray();
+        if (missingHeaders.Length > 0)
+            return BadRequest(new
+            {
+                error = $"Missing spreadsheet columns: {string.Join(", ", missingHeaders.Select(FormatHeaderName))}."
+            });
+
+        var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? 1;
+        if (lastRow < 2)
+            return BadRequest(new { error = "The spreadsheet has headers but no license rows." });
+        if (lastRow - 1 > 500)
+            return BadRequest(new { error = "Import up to 500 license rows at a time." });
+
+        var rows = new List<ImportedLicenseRow>();
+        var importKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var rowNumber = 2; rowNumber <= lastRow; rowNumber++)
+        {
+            var row = worksheet.Row(rowNumber);
+            if (!row.CellsUsed().Any())
+                continue;
+
+            var softwareName = ReadCellText(row.Cell(columns["softwarename"]));
+            if (string.IsNullOrWhiteSpace(softwareName))
+                return BadRequest(new { error = $"Row {rowNumber}: Software Name is required." });
+            if (softwareName.Length > 250)
+                return BadRequest(new { error = $"Row {rowNumber}: Software Name must be 250 characters or fewer." });
+
+            var totalCell = row.Cell(columns["totalseats"]);
+            if (!TryReadSeatCount(totalCell, out var totalSeats) || totalSeats < 1)
+                return BadRequest(new { error = $"Row {rowNumber}: Total Seats must be a positive whole number." });
+
+            var usedCell = row.Cell(columns["usedseats"]);
+            if (!TryReadSeatCount(usedCell, out var usedSeats, allowEmpty: true) ||
+                usedSeats < 0 || usedSeats > totalSeats)
+                return BadRequest(new { error = $"Row {rowNumber}: Used Seats must be between 0 and Total Seats." });
+
+            DateOnly? expiryDate;
+            try
+            {
+                expiryDate = ReadExpiryDate(row.Cell(columns["expirydate"]));
+            }
+            catch (FormatException)
+            {
+                return BadRequest(new { error = $"Row {rowNumber}: Expiry Date must use dd-MM-yyyy or yyyy-MM-dd." });
+            }
+
+            var poNumber = ReadCellText(row.Cell(columns["pono"]));
+            var licenseKey = ReadCellText(row.Cell(columns["licensekey"]));
+            if (poNumber.Length > 50)
+                return BadRequest(new { error = $"Row {rowNumber}: PO No must be 50 characters or fewer." });
+            if (licenseKey.Length > 500)
+                return BadRequest(new { error = $"Row {rowNumber}: License Key must be 500 characters or fewer." });
+            var importKey = $"{softwareName.Trim()}\u001f{poNumber}";
+            if (!importKeys.Add(importKey))
+                return BadRequest(new { error = $"Row {rowNumber}: Software Name and PO No appear more than once in this spreadsheet." });
+
+            rows.Add(new ImportedLicenseRow(
+                rowNumber,
+                softwareName.Trim(),
+                licenseKey,
+                string.IsNullOrWhiteSpace(poNumber) ? null : poNumber,
+                totalSeats,
+                usedSeats,
+                expiryDate));
+        }
+
+        if (rows.Count == 0)
+            return BadRequest(new { error = "The spreadsheet does not contain any license rows." });
+
+        var licenses = await db.SoftwareLicenses
+            .Where(item => !item.IsDeleted && item.PlantId == PlantScope.PlantId)
+            .ToListAsync(cancellationToken);
+        var groupedExisting = licenses.GroupBy(
+            item => $"{item.SoftwareName.Trim()}\u001f{item.PoNumber?.Trim() ?? ""}",
+            StringComparer.OrdinalIgnoreCase);
+        var existingByImportKey = groupedExisting.ToDictionary(group => group.Key, group => group.ToList(),
+            StringComparer.OrdinalIgnoreCase);
+        var activeAssignments = await db.LicenseAssignments
+            .Where(item => item.PlantId == PlantScope.PlantId && item.Status == "Active")
+            .GroupBy(item => item.LicenseId)
+            .Select(group => new { LicenseId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(item => item.LicenseId, item => item.Count, cancellationToken);
+
+        foreach (var row in rows)
+        {
+            var key = $"{row.SoftwareName}\u001f{row.PoNumber ?? ""}";
+            if (existingByImportKey.TryGetValue(key, out var matches) && matches.Count > 1)
+                return BadRequest(new { error = $"Row {row.RowNumber}: Multiple active records already match this Software Name and PO No." });
+            if (matches is { Count: 1 } && activeAssignments.GetValueOrDefault(matches[0].Id) > row.UsedSeats)
+                return BadRequest(new { error = $"Row {row.RowNumber}: Used Seats cannot be lower than its active employee/device assignments." });
+        }
+
+        var category = await db.SoftwareCategories
+            .FirstOrDefaultAsync(item => item.Name == "Uncategorized", cancellationToken);
+        if (category is null)
+        {
+            var categoryCode = await db.SoftwareCategories.AnyAsync(
+                item => item.Code == "UNCATEGORIZED", cancellationToken)
+                ? $"UNCAT-{Guid.NewGuid():N}".Substring(0, 30)
+                : "UNCATEGORIZED";
+            category = new SoftwareCategory
+            {
+                Id = $"scat-{Guid.NewGuid():N}",
+                Name = "Uncategorized",
+                Code = categoryCode,
+                Icon = "FolderTree",
+                CreatedAt = DateTime.UtcNow
+            };
+            db.SoftwareCategories.Add(category);
+        }
+
+        var latestCode = await db.SoftwareLicenses
+            .Where(item => item.LicenseCode.StartsWith("DX-LIC-"))
+            .Select(item => item.LicenseCode)
+            .ToListAsync(cancellationToken);
+        var nextCode = latestCode
+            .Select(code => int.TryParse(code.AsSpan("DX-LIC-".Length), out var number) ? number : 0)
+            .DefaultIfEmpty()
+            .Max();
+        var userId = CurrentUserId();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var processed = new List<(SoftwareLicense License, bool Created, ImportedLicenseRow Row)>();
+
+        foreach (var row in rows)
+        {
+            var key = $"{row.SoftwareName}\u001f{row.PoNumber ?? ""}";
+            var license = existingByImportKey.TryGetValue(key, out var matches) && matches.Count == 1
+                ? matches[0]
+                : null;
+            var created = license is null;
+            if (license is null)
+            {
+                license = new SoftwareLicense
+                {
+                    Id = $"lic-{Guid.NewGuid():N}",
+                    LicenseCode = $"DX-LIC-{++nextCode:0000}",
+                    SoftwareName = row.SoftwareName,
+                    CategoryId = category.Id,
+                    Publisher = "Not specified",
+                    Version = "Not specified",
+                    LicenseType = "Commercial",
+                    LicenseModel = row.ExpiryDate.HasValue ? "Subscription" : "Per Seat",
+                    LicenseKey = "UNASSIGNED-VOL-KEY",
+                    PurchaseDate = today,
+                    PlantId = PlantScope.PlantId,
+                    ResponsibleAdminId = userId,
+                    CreatedAt = DateTime.UtcNow
+                };
+                db.SoftwareLicenses.Add(license);
+                licenses.Add(license);
+                existingByImportKey[key] = [license];
+            }
+
+            license.SoftwareName = row.SoftwareName;
+            license.LicenseKey = string.IsNullOrWhiteSpace(row.LicenseKey)
+                ? license.LicenseKey
+                : row.LicenseKey;
+            license.PoNumber = row.PoNumber;
+            license.TotalPurchased = row.TotalSeats;
+            license.AssignedCount = row.UsedSeats;
+            license.AvailableCount = row.TotalSeats - row.UsedSeats;
+            license.ExpiryDate = row.ExpiryDate;
+            license.Status = CalculateStatus(row.ExpiryDate);
+            license.UpdatedAt = DateTime.UtcNow;
+            processed.Add((license, created, row));
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        foreach (var item in processed)
+        {
+            await LogAsync(
+                item.Created ? "Imported Software License" : "Updated Software License from Spreadsheet",
+                "SoftwareLicense",
+                item.License.Id,
+                $"{item.License.LicenseCode} - {item.License.SoftwareName}",
+                cancellationToken,
+                $"Spreadsheet import: {item.Row.UsedSeats}/{item.Row.TotalSeats} seats; PO {item.Row.PoNumber ?? "not specified"}");
+        }
+
+        return Ok(new
+        {
+            imported = processed.Count,
+            created = processed.Count(item => item.Created),
+            updated = processed.Count(item => !item.Created),
+            message = "Spreadsheet imported. Existing dashboards and unrelated license records were preserved."
+        });
+    }
+
     [HttpPost]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateLicense(
         [FromBody] CreateSoftwareLicenseRequest request,
         CancellationToken cancellationToken)
@@ -341,6 +559,11 @@ public sealed class LicensesController(
         if (!await db.SoftwareCategories.AnyAsync(item => item.Id == request.CategoryId, cancellationToken))
             return BadRequest(new { error = "Software category not found" });
 
+        var total = Math.Max(1, request.TotalPurchased ?? 1);
+        var usedSeats = request.UsedSeats ?? 0;
+        if (usedSeats < 0 || usedSeats > total)
+            return BadRequest(new { error = "Used seats must be between 0 and total purchased seats." });
+
         var latestCode = await db.SoftwareLicenses
             .Where(item => item.LicenseCode.StartsWith("DX-LIC-"))
             .OrderByDescending(item => item.LicenseCode)
@@ -349,7 +572,6 @@ public sealed class LicensesController(
         var next = latestCode is not null && int.TryParse(latestCode.AsSpan("DX-LIC-".Length), out var number)
             ? number + 1
             : 1;
-        var total = Math.Max(1, request.TotalPurchased ?? 1);
         var userId = CurrentUserId();
         var user = await db.Users.FirstOrDefaultAsync(item => item.Id == userId, cancellationToken);
         if (user is null)
@@ -369,8 +591,8 @@ public sealed class LicensesController(
             LicenseKey = request.LicenseKey ?? "UNASSIGNED-VOL-KEY",
             Description = request.Description,
             TotalPurchased = total,
-            AssignedCount = 0,
-            AvailableCount = total,
+            AssignedCount = usedSeats,
+            AvailableCount = total - usedSeats,
             PurchaseDate = request.PurchaseDate ?? DateOnly.FromDateTime(DateTime.UtcNow),
             ActivationDate = request.ActivationDate ?? request.PurchaseDate,
             ExpiryDate = request.ExpiryDate,
@@ -402,7 +624,7 @@ public sealed class LicensesController(
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateLicense(
         string id,
         [FromBody] UpdateSoftwareLicenseRequest request,
@@ -421,10 +643,23 @@ public sealed class LicensesController(
         if (request.LicenseModel is not null) license.LicenseModel = request.LicenseModel;
         if (request.LicenseKey is not null) license.LicenseKey = request.LicenseKey;
         if (request.Description is not null) license.Description = request.Description;
-        if (request.TotalPurchased.HasValue)
+        if (request.TotalPurchased.HasValue || request.UsedSeats.HasValue)
         {
-            license.TotalPurchased = Math.Max(license.AssignedCount, request.TotalPurchased.Value);
-            license.AvailableCount = Math.Max(0, license.TotalPurchased - license.AssignedCount);
+            var totalSeats = request.TotalPurchased ?? license.TotalPurchased;
+            var usedSeats = request.UsedSeats ?? license.AssignedCount;
+            if (totalSeats < 1 || usedSeats < 0 || usedSeats > totalSeats)
+                return BadRequest(new { error = "Used seats must be between 0 and total seats." });
+            if (request.UsedSeats.HasValue)
+            {
+                var activeAssignmentCount = await db.LicenseAssignments.CountAsync(item =>
+                    item.LicenseId == id && item.PlantId == PlantScope.PlantId && item.Status == "Active",
+                    cancellationToken);
+                if (usedSeats < activeAssignmentCount)
+                    return BadRequest(new { error = "Used seats cannot be lower than active employee/device assignments." });
+            }
+            license.TotalPurchased = totalSeats;
+            license.AssignedCount = usedSeats;
+            license.AvailableCount = totalSeats - usedSeats;
         }
         if (request.PurchaseDate.HasValue) license.PurchaseDate = request.PurchaseDate.Value;
         if (request.ActivationDate.HasValue) license.ActivationDate = request.ActivationDate.Value;
@@ -446,7 +681,7 @@ public sealed class LicensesController(
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ArchiveLicense(string id, CancellationToken cancellationToken)
     {
         var license = await db.SoftwareLicenses.FirstOrDefaultAsync(
@@ -515,7 +750,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("assignments")]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateAssignment(
         [FromBody] CreateLicenseAssignmentRequest request,
         CancellationToken cancellationToken)
@@ -565,7 +800,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("assignments/{id}/release")]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ReleaseAssignment(
         string id,
         [FromBody] ReleaseLicenseAssignmentRequest request,
@@ -594,7 +829,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("assignments/{id}/reassign")]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Reassign(
         string id,
         [FromBody] ReassignLicenseRequest request,
@@ -692,7 +927,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("{id}/renew")]
-    [Authorize(Roles = "Admin,IT Support,IT Manager,IT Supervisor")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Renew(
         string id,
         [FromBody] RenewLicenseRequest request,
@@ -758,7 +993,7 @@ public sealed class LicensesController(
     }
 
     [HttpPut("renewals/approvals/{approvalId}/review")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ReviewRenewalApproval(
         string approvalId,
         [FromBody] ReviewLicenseRenewalApprovalRequest request,
@@ -910,8 +1145,6 @@ public sealed class LicensesController(
     {
         var query = db.LicenseRequests.AsNoTracking()
             .Where(item => item.PlantId == PlantScope.PlantId);
-        if (User.IsInRole("Employee"))
-            query = query.Where(item => item.RequesterUserId == CurrentUserId());
         if (status is not null and not "all") query = query.Where(item => item.Status == status);
         var requests = await query.OrderByDescending(item => item.CreatedAt)
             .Select(item => new
@@ -958,9 +1191,6 @@ public sealed class LicensesController(
         var user = await db.Users.FirstOrDefaultAsync(item => item.Id == userId, cancellationToken);
         if (user is null) return Unauthorized(new { error = "Authenticated user not found." });
         var employeeId = request.EmployeeId;
-        if (employeeId is null && user.Role == "Employee")
-            employeeId = await db.Employees.Where(item => item.Email == user.Email)
-                .Select(item => item.Id).FirstOrDefaultAsync(cancellationToken);
         var plantId = user.PlantId ?? PlantScope.PlantId;
         EnsureChennaiPlant(plantId);
         var count = await db.LicenseRequests.CountAsync(
@@ -995,7 +1225,7 @@ public sealed class LicensesController(
     }
 
     [HttpPut("requests/{id}/review")]
-    [Authorize(Roles = "Admin,IT Support,IT Manager,IT Supervisor")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ReviewRequest(
         string id,
         [FromBody] ReviewLicenseRequest request,
@@ -1022,7 +1252,7 @@ public sealed class LicensesController(
     }
 
     [HttpPost("requests/{id}/allocate")]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> AllocateRequest(
         string id,
         [FromBody] AllocateLicenseRequest request,
@@ -1321,11 +1551,24 @@ public sealed class LicensesController(
             _ => await licenses.OrderBy(item => item.SoftwareName)
                 .Select(item => (object)new
                 {
-                    item.LicenseCode, item.SoftwareName, item.Version, item.Publisher,
-                    category = item.Category.Name, item.LicenseType, item.LicenseModel,
-                    item.TotalPurchased, item.AssignedCount, item.AvailableCount,
+                    license_code = item.LicenseCode,
+                    software_name = item.SoftwareName,
+                    version = item.Version,
+                    publisher = item.Publisher,
+                    license_key = item.LicenseKey == "NA" ? "NA" :
+                        item.LicenseKey == "UNASSIGNED-VOL-KEY" ? "Not provided" : "********",
+                    po_number = item.PoNumber,
+                    category = item.Category.Name,
+                    license_type = item.LicenseType,
+                    license_model = item.LicenseModel,
+                    total_seats = item.TotalPurchased,
+                    used_seats = item.AssignedCount,
+                    available_seats = item.AvailableCount,
                     plant = item.Plant == null ? null : item.Plant.Name,
-                    item.PurchaseDate, item.ExpiryDate, item.Cost, item.Status
+                    purchase_date = item.PurchaseDate,
+                    expiry_date = item.ExpiryDate,
+                    cost = item.Cost,
+                    status = item.Status
                 }).ToListAsync(cancellationToken)
         };
     }
@@ -1402,9 +1645,55 @@ public sealed class LicensesController(
         return expiryDate <= today.AddDays(30) ? "Expiring Soon" : "Active";
     }
 
-    private static string MaskKey(string? key) =>
-        string.IsNullOrEmpty(key) ? "—" : key.Length <= 8 ? "****-****" :
-            $"{key[..5]}-****-****-{key[^5..]}";
+    private static string NormalizeHeader(string value) =>
+        string.Concat(value.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+
+    private static string FormatHeaderName(string value) => value switch
+    {
+        "softwarename" => "Software Name",
+        "licensekey" => "License Key",
+        "pono" => "PO No",
+        "totalseats" => "Total Seats",
+        "usedseats" => "Used Seats",
+        "expirydate" => "Expiry Date",
+        _ => value
+    };
+
+    private static string ReadCellText(IXLCell cell) =>
+        cell.IsEmpty() ? "" : cell.GetFormattedString().Trim();
+
+    private static bool TryReadSeatCount(IXLCell cell, out int value, bool allowEmpty = false)
+    {
+        if (cell.IsEmpty())
+        {
+            value = 0;
+            return allowEmpty;
+        }
+        return cell.TryGetValue(out value) ||
+            int.TryParse(ReadCellText(cell), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static DateOnly? ReadExpiryDate(IXLCell cell)
+    {
+        if (cell.IsEmpty())
+            return null;
+        if (cell.TryGetValue<DateTime>(out var date))
+            return DateOnly.FromDateTime(date);
+
+        var text = ReadCellText(cell);
+        var formats = new[] { "dd-MM-yyyy", "d-M-yyyy", "yyyy-MM-dd" };
+        if (DateOnly.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiryDate))
+            return expiryDate;
+        throw new FormatException("Invalid expiry date.");
+    }
+
+    private static string MaskKey(string? key)
+    {
+        if (string.IsNullOrEmpty(key)) return "—";
+        if (key.Equals("NA", StringComparison.OrdinalIgnoreCase)) return "NA";
+        if (key.Equals("UNASSIGNED-VOL-KEY", StringComparison.OrdinalIgnoreCase)) return "Not provided";
+        return key.Length <= 8 ? "****-****" : $"{key[..5]}-****-****-{key[^5..]}";
+    }
 
     private static string CsvValue(object? value)
     {
@@ -1425,7 +1714,7 @@ public sealed class LicensesController(
     public sealed record CreateSoftwareLicenseRequest(
         string? SoftwareName, string? CategoryId, string? Publisher, string? Version,
         string? LicenseType, string? LicenseModel, string? LicenseKey, string? Description,
-        int? TotalPurchased, DateOnly? PurchaseDate, DateOnly? ActivationDate, DateOnly? ExpiryDate,
+        int? TotalPurchased, int? UsedSeats, DateOnly? PurchaseDate, DateOnly? ActivationDate, DateOnly? ExpiryDate,
         DateOnly? RenewalDate, decimal? Cost, string? VendorId, string? VendorName,
         string? InvoiceNumber, string? PoNumber, string? PlantId, string? DepartmentId, string? CostCenter);
 
@@ -1433,10 +1722,14 @@ public sealed class LicensesController(
     public sealed record UpdateSoftwareLicenseRequest(
         string? SoftwareName, string? CategoryId, string? Publisher, string? Version,
         string? LicenseType, string? LicenseModel, string? LicenseKey, string? Description,
-        int? TotalPurchased, DateOnly? PurchaseDate, DateOnly? ActivationDate, DateOnly? ExpiryDate,
+        int? TotalPurchased, int? UsedSeats, DateOnly? PurchaseDate, DateOnly? ActivationDate, DateOnly? ExpiryDate,
         DateOnly? RenewalDate, decimal? Cost, string? VendorId, string? VendorName,
         string? InvoiceNumber, string? PoNumber, string? PlantId, string? DepartmentId,
         string? CostCenter, string? Status);
+
+    private sealed record ImportedLicenseRow(
+        int RowNumber, string SoftwareName, string LicenseKey, string? PoNumber,
+        int TotalSeats, int UsedSeats, DateOnly? ExpiryDate);
 
     /// <summary>Payload for assigning a software license seat.</summary>
     public sealed record CreateLicenseAssignmentRequest(

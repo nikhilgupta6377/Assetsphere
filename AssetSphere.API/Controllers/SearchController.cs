@@ -42,7 +42,8 @@ public sealed class SearchController(ApplicationDbContext db) : ControllerBase
             }).ToListAsync(cancellationToken);
         var employees = await db.Employees.Where(employee => employee.PlantId == PlantScope.PlantId &&
                 employee.Status == "Active" &&
-                (employee.FullName.Contains(term) || employee.EmployeeId.Contains(term) || employee.Email.Contains(term)))
+                (employee.FullName.Contains(term) || employee.EmployeeId.Contains(term) ||
+                    (employee.Email != null && employee.Email.Contains(term))))
             .Take(5)
             .Select(employee => new
             {

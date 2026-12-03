@@ -16,10 +16,15 @@ const Assignments = ({ onNavigate }) => {
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showReturnModal, setShowReturnModal] = useState(null);
   const [availableAssets, setAvailableAssets] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [locations, setLocations] = useState([]);
+  const [dashboardLocations, setDashboardLocations] = useState([]);
+  const [dashboardLocationsLoading, setDashboardLocationsLoading] = useState(false);
+  const [dashboardLocationsError, setDashboardLocationsError] = useState("");
   const [assignAssetId, setAssignAssetId] = useState("");
+  const [assignDashboardLocationId, setAssignDashboardLocationId] = useState("");
   const [assignEmployeeId, setAssignEmployeeId] = useState("");
+  const [assignEmployeeName, setAssignEmployeeName] = useState("");
+  const [employeeLookupStatus, setEmployeeLookupStatus] = useState("");
   const [assignType, setAssignType] = useState("Permanent");
   const [assignExpectedDate, setAssignExpectedDate] = useState("");
   const [assignRemarks, setAssignRemarks] = useState("");
@@ -43,16 +48,13 @@ const Assignments = ({ onNavigate }) => {
   };
   const loadMetadata = async () => {
     try {
-      const [astRes, empRes, locRes] = await Promise.all([
+      const [astRes, locRes] = await Promise.all([
         api.getAssets({ status: "Available", limit: "100" }),
-        api.getEmployees(),
         api.getLocations()
       ]);
       setAvailableAssets(astRes.assets || []);
-      setEmployees(empRes.employees || []);
       setLocations(locRes.locations || []);
       if (astRes.assets?.length > 0) setAssignAssetId(astRes.assets[0].id);
-      if (empRes.employees?.length > 0) setAssignEmployeeId(empRes.employees[0].id);
     } catch (err) {
       console.error(err);
     }
@@ -61,20 +63,103 @@ const Assignments = ({ onNavigate }) => {
     loadAssignments();
     loadMetadata();
   }, [statusFilter]);
+  useEffect(() => {
+    if (!showAssignModal) return undefined;
+    const selectedAsset = availableAssets.find((asset) => asset.id === assignAssetId);
+    if (!selectedAsset?.category_id) {
+      setDashboardLocations([]);
+      setAssignDashboardLocationId("");
+      setDashboardLocationsError("");
+      return undefined;
+    }
+
+    let active = true;
+    setDashboardLocationsLoading(true);
+    setDashboardLocationsError("");
+    api.getAssetDashboardLocations(selectedAsset.category_id, "Assigned")
+      .then((response) => {
+        if (!active) return;
+        const options = response.locations || [];
+        setDashboardLocations(options);
+        setAssignDashboardLocationId((current) =>
+          options.some((location) => location.id === current)
+            ? current
+            : options.length === 1 ? options[0].id : ""
+        );
+        if (options.length === 0) {
+          setDashboardLocationsError("Create an Assets In Use location for this category before assigning the asset.");
+        }
+      })
+      .catch((error) => {
+        if (!active) return;
+        setDashboardLocations([]);
+        setAssignDashboardLocationId("");
+        setDashboardLocationsError(error.message || "Unable to load Assets In Use locations.");
+      })
+      .finally(() => {
+        if (active) setDashboardLocationsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [showAssignModal, assignAssetId, availableAssets]);
+  useEffect(() => {
+    const employeeId = assignEmployeeId.trim();
+    if (!employeeId) {
+      setEmployeeLookupStatus("");
+      setAssignEmployeeName("");
+      return;
+    }
+
+    let active = true;
+    setEmployeeLookupStatus("Checking employee ID...");
+    const timeout = setTimeout(async () => {
+      try {
+        const result = await api.lookupEmployee(employeeId);
+        if (!active) return;
+        if (result.employee) {
+          setAssignEmployeeName(result.employee.full_name);
+          setEmployeeLookupStatus("Employee found. Name filled from employee records.");
+        } else {
+          setEmployeeLookupStatus("Employee not found. Enter a name to add this employee during assignment.");
+        }
+      } catch (err) {
+        if (active) setEmployeeLookupStatus(err.message || "Unable to check employee ID.");
+      }
+    }, 300);
+
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+    };
+  }, [assignEmployeeId]);
   const handleAssignSubmit = async (e) => {
     e.preventDefault();
-    if (!assignAssetId || !assignEmployeeId) return;
+    if (!assignAssetId || !assignEmployeeId.trim()) {
+      setActionError("Asset and Employee ID are required.");
+      return;
+    }
+    if (!assignDashboardLocationId) {
+      setActionError(dashboardLocationsError || "Select an Assets In Use location for this asset category.");
+      return;
+    }
     setActionLoading(true);
     setActionError(null);
     try {
       await api.createAssignment({
         asset_id: assignAssetId,
-        employee_id: assignEmployeeId,
+        employee_id: assignEmployeeId.trim(),
+        employee_name: assignEmployeeName.trim() || null,
         assignment_type: assignType,
         expected_return_date: assignExpectedDate || null,
-        handover_remarks: assignRemarks || null
+        handover_remarks: assignRemarks.trim() || null,
+        dashboard_location_id: assignDashboardLocationId
       });
       setShowAssignModal(false);
+      setAssignEmployeeId("");
+      setAssignEmployeeName("");
+      setAssignRemarks("");
       loadAssignments();
       loadMetadata();
     } catch (err) {
@@ -117,7 +202,7 @@ const Assignments = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("h1", { className: "text-xl font-bold tracking-tight text-slate-900", children: "Asset Assignments & Custody Ledger" }),
         /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Track employee hardware custody, execute handovers, inspect returns, and audit physical accountability." })
       ] }),
-      (user?.role === "Admin" || user?.role === "IT Support" || user?.role === "IT Engineer" || user?.role === "Store Manager") && /* @__PURE__ */ jsxs(
+      (user?.role === "Admin" || user?.role === "IT Manager") && /* @__PURE__ */ jsxs(
         "button",
         {
           onClick: () => setShowAssignModal(true),
@@ -233,7 +318,7 @@ const Assignments = ({ onNavigate }) => {
             asgn.return_condition
           ] })
         ] }),
-        /* @__PURE__ */ jsx("td", { className: "py-3 px-4 text-right", children: asgn.status === "Active" && /* @__PURE__ */ jsx(
+        /* @__PURE__ */ jsx("td", { className: "py-3 px-4 text-right", children: asgn.status === "Active" && user?.role !== "IT Supporter" && /* @__PURE__ */ jsx(
           "button",
           {
             onClick: () => {
@@ -281,24 +366,58 @@ const Assignments = ({ onNavigate }) => {
           )
         ] }),
         /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Assign to Employee *" }),
-          /* @__PURE__ */ jsx(
+          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Assets In Use Location *" }),
+          /* @__PURE__ */ jsxs(
             "select",
             {
               required: true,
+              value: assignDashboardLocationId,
+              onChange: (e) => setAssignDashboardLocationId(e.target.value),
+              disabled: dashboardLocationsLoading || dashboardLocations.length === 0,
+              className: "w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900 disabled:bg-slate-100",
+              children: [
+                /* @__PURE__ */ jsx("option", { value: "", children: dashboardLocationsLoading ? "Loading locations..." : "Select an Assets In Use location" }),
+                dashboardLocations.map((location) => /* @__PURE__ */ jsxs("option", { value: location.id, children: [
+                  location.name,
+                  " (",
+                  location.asset_count || 0,
+                  ")"
+                ] }, location.id))
+              ]
+            }
+          ),
+          dashboardLocationsError && /* @__PURE__ */ jsx("p", { role: "alert", className: "mt-1 text-[11px] text-rose-700", children: dashboardLocationsError })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Employee ID *" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "text",
+              required: true,
+              maxLength: 50,
               value: assignEmployeeId,
-              onChange: (e) => setAssignEmployeeId(e.target.value),
-              className: "w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900",
-              children: employees.map((emp) => /* @__PURE__ */ jsxs("option", { value: emp.id, children: [
-                emp.full_name,
-                " (",
-                emp.employee_id,
-                ") \u2014 ",
-                emp.department,
-                " [",
-                emp.plant_name,
-                "]"
-              ] }, emp.id))
+              onChange: (e) => {
+                setAssignEmployeeId(e.target.value);
+                setAssignEmployeeName("");
+              },
+              placeholder: "Enter employee ID",
+              className: "w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900"
+            }
+          ),
+          employeeLookupStatus && /* @__PURE__ */ jsx("p", { className: "mt-1 text-[11px] text-slate-500", children: employeeLookupStatus })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Employee Name (required only for a new employee)" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "text",
+              maxLength: 150,
+              value: assignEmployeeName,
+              onChange: (e) => setAssignEmployeeName(e.target.value),
+              placeholder: "Employee name",
+              className: "w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg text-slate-900"
             }
           )
         ] }),
@@ -334,14 +453,14 @@ const Assignments = ({ onNavigate }) => {
           ] })
         ] }),
         /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Handover Remarks" }),
+          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-slate-700 mb-1", children: "Description (optional)" }),
           /* @__PURE__ */ jsx(
-            "input",
+            "textarea",
             {
-              type: "text",
+              rows: 2,
               value: assignRemarks,
               onChange: (e) => setAssignRemarks(e.target.value),
-              placeholder: "e.g. Issued with power adapter, HDMI cable, laptop sleeve",
+              placeholder: "Optional assignment description",
               className: "w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg text-slate-900"
             }
           )
@@ -360,7 +479,7 @@ const Assignments = ({ onNavigate }) => {
             "button",
             {
               type: "submit",
-              disabled: actionLoading,
+              disabled: actionLoading || dashboardLocationsLoading || !assignDashboardLocationId,
               className: "px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs",
               children: actionLoading ? "Assigning..." : "Confirm Assignment"
             }

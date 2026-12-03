@@ -11,13 +11,13 @@ public partial class Employee
 
     public string FullName { get; set; } = null!;
 
-    public string Email { get; set; } = null!;
+    public string? Email { get; set; }
 
-    public string Department { get; set; } = null!;
+    public string? Department { get; set; }
 
     public string PlantId { get; set; } = null!;
 
-    public string Designation { get; set; } = null!;
+    public string? Designation { get; set; }
 
     public string? Phone { get; set; }
 

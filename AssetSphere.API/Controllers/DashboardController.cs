@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using AssetSphere.API.Data;
 using AssetSphere.API.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -15,7 +16,10 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
     [HttpGet("stats")]
     public async Task<IActionResult> GetStats(CancellationToken cancellationToken)
     {
-        var assets = db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted);
+        var assets = AssetCategoryAccess.ScopeAssets(
+            db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted),
+            User,
+            db);
         var counts = await assets.GroupBy(_ => 1).Select(group => new
         {
             total = group.Count(),
@@ -31,9 +35,17 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
         }).FirstOrDefaultAsync(cancellationToken);
         var total = counts?.total ?? 0;
         var assigned = counts?.assigned ?? 0;
-        var pending = await db.AssetRequests.CountAsync(request =>
+        var pendingRequests = db.AssetRequests.Where(request =>
             request.PlantId == PlantScope.PlantId &&
-            (request.Status == "Requested" || request.Status == "Under Review"), cancellationToken);
+            (request.Status == "Requested" || request.Status == "Under Review"));
+        if (User.IsInRole("IT Manager"))
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            pendingRequests = pendingRequests.Where(request => userId != null &&
+                db.UserAssetCategories.Any(assignment =>
+                    assignment.UserId == userId && assignment.CategoryId == request.CategoryId));
+        }
+        var pending = await pendingRequests.CountAsync(cancellationToken);
         var kpis = new Dictionary<string, object>
         {
             ["totalAssets"] = total,
@@ -54,17 +66,18 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
     [HttpGet("charts")]
     public async Task<IActionResult> GetCharts(CancellationToken cancellationToken)
     {
-        var byCategory = await db.AssetCategories
+        var assets = AssetCategoryAccess.ScopeAssets(
+            db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted),
+            User,
+            db);
+        var byCategory = await AssetCategoryAccess.ScopeCategories(db.AssetCategories, User, db)
             .Select(category => new
             {
                 category.Name,
                 category.Type,
-                count = db.Assets.Count(asset => asset.CategoryId == category.Id &&
-                    asset.PlantId == PlantScope.PlantId && !asset.IsDeleted),
-                available = db.Assets.Count(asset => asset.CategoryId == category.Id &&
-                    asset.PlantId == PlantScope.PlantId && !asset.IsDeleted && asset.Status == "Available"),
-                assigned = db.Assets.Count(asset => asset.CategoryId == category.Id &&
-                    asset.PlantId == PlantScope.PlantId && !asset.IsDeleted && asset.Status == "Assigned")
+                count = assets.Count(asset => asset.CategoryId == category.Id),
+                available = assets.Count(asset => asset.CategoryId == category.Id && asset.Status == "Available"),
+                assigned = assets.Count(asset => asset.CategoryId == category.Id && asset.Status == "Assigned")
             })
             .Where(item => item.count > 0)
             .OrderByDescending(item => item.count)
@@ -76,19 +89,17 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
             {
                 item.Name,
                 item.Code,
-                total = db.Assets.Count(asset => asset.PlantId == item.Id && !asset.IsDeleted),
-                available = db.Assets.Count(asset => asset.PlantId == item.Id && !asset.IsDeleted && asset.Status == "Available"),
-                assigned = db.Assets.Count(asset => asset.PlantId == item.Id && !asset.IsDeleted && asset.Status == "Assigned"),
-                maintenance = db.Assets.Count(asset => asset.PlantId == item.Id && !asset.IsDeleted && asset.Status == "Under Maintenance")
+                total = assets.Count(asset => asset.PlantId == item.Id),
+                available = assets.Count(asset => asset.PlantId == item.Id && asset.Status == "Available"),
+                assigned = assets.Count(asset => asset.PlantId == item.Id && asset.Status == "Assigned"),
+                maintenance = assets.Count(asset => asset.PlantId == item.Id && asset.Status == "Under Maintenance")
             }).ToListAsync(cancellationToken);
-        var byStatus = await db.Assets
-            .Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted)
+        var byStatus = await assets
             .GroupBy(asset => asset.Status)
             .Select(group => new { name = group.Key, value = group.Count() })
             .OrderByDescending(item => item.value)
             .ToListAsync(cancellationToken);
-        var byCondition = await db.Assets
-            .Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted)
+        var byCondition = await assets
             .GroupBy(asset => asset.Condition)
             .Select(group => new { name = group.Key, value = group.Count() })
             .OrderByDescending(item => item.value)
@@ -133,9 +144,21 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
     [HttpGet("widgets")]
     public async Task<IActionResult> GetWidgets(CancellationToken cancellationToken)
     {
-        var pendingApprovals = await db.AssetRequests
+        var assets = AssetCategoryAccess.ScopeAssets(
+            db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted),
+            User,
+            db);
+        var pendingRequests = db.AssetRequests
             .Where(request => request.PlantId == PlantScope.PlantId &&
-                (request.Status == "Requested" || request.Status == "Under Review"))
+                (request.Status == "Requested" || request.Status == "Under Review"));
+        if (User.IsInRole("IT Manager"))
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            pendingRequests = pendingRequests.Where(request => userId != null &&
+                db.UserAssetCategories.Any(assignment =>
+                    assignment.UserId == userId && assignment.CategoryId == request.CategoryId));
+        }
+        var pendingApprovals = await pendingRequests
             .OrderBy(request => request.Priority == "Urgent" ? 1 :
                 request.Priority == "High" ? 2 : request.Priority == "Medium" ? 3 : 4)
             .ThenByDescending(request => request.CreatedAt)
@@ -152,7 +175,7 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
                 plant_name = request.Plant.Name
             }).ToListAsync(cancellationToken);
         var criticalMaintenance = await db.MaintenanceTickets
-            .Where(ticket => ticket.Asset.PlantId == PlantScope.PlantId &&
+            .Where(ticket => assets.Any(asset => asset.Id == ticket.AssetId) &&
                 (ticket.Status == "Open" || ticket.Status == "In Progress" || ticket.Status == "Waiting for Parts"))
             .OrderBy(ticket => ticket.Priority == "Critical" ? 1 : ticket.Priority == "High" ? 2 : 3)
             .ThenByDescending(ticket => ticket.ReportedDate)
@@ -172,7 +195,7 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
             }).ToListAsync(cancellationToken);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var expiringWarranties = await db.Assets
-            .Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted &&
+            .Where(asset => assets.Any(candidate => candidate.Id == asset.Id) &&
                 asset.WarrantyExpiry >= today && asset.WarrantyExpiry <= today.AddDays(60))
             .OrderBy(asset => asset.WarrantyExpiry)
             .Take(5)
@@ -189,9 +212,24 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
                 days_remaining = asset.WarrantyExpiry.HasValue
                     ? asset.WarrantyExpiry.Value.DayNumber - today.DayNumber : 0
             }).ToListAsync(cancellationToken);
-        var recentActivities = await db.ActivityLogs
-            .Where(log =>
-                log.EntityType == "Asset" && db.Assets.Any(asset => asset.Id == log.EntityId && asset.PlantId == PlantScope.PlantId) ||
+        var activityQuery = db.ActivityLogs.AsQueryable();
+        if (User.IsInRole("IT Manager"))
+        {
+            var userId = User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
+            activityQuery = activityQuery.Where(log =>
+                log.EntityType == "Asset" && assets.Any(asset => asset.Id == log.EntityId) ||
+                log.EntityType == "Maintenance" &&
+                    db.MaintenanceTickets.Any(item => item.Id == log.EntityId &&
+                        assets.Any(asset => asset.Id == item.AssetId)) ||
+                log.EntityType == "Request" &&
+                    db.AssetRequests.Any(item => item.Id == log.EntityId &&
+                        userId != null && db.UserAssetCategories.Any(assignment =>
+                            assignment.UserId == userId && assignment.CategoryId == item.CategoryId)));
+        }
+        else
+        {
+            activityQuery = activityQuery.Where(log =>
+                log.EntityType == "Asset" && assets.Any(asset => asset.Id == log.EntityId) ||
                 log.EntityType == "Request" && db.AssetRequests.Any(item => item.Id == log.EntityId && item.PlantId == PlantScope.PlantId) ||
                 log.EntityType == "Audit" && db.AuditSessions.Any(item => item.Id == log.EntityId && item.PlantId == PlantScope.PlantId) ||
                 log.EntityType == "Maintenance" && db.MaintenanceTickets.Any(item => item.Id == log.EntityId && item.Asset.PlantId == PlantScope.PlantId) ||
@@ -200,8 +238,10 @@ public sealed class DashboardController(ApplicationDbContext db) : ControllerBas
                 log.EntityType == "LicenseRequest" && db.LicenseRequests.Any(item => item.Id == log.EntityId && item.PlantId == PlantScope.PlantId) ||
                 log.EntityType == "Location" && db.Locations.Any(item => item.Id == log.EntityId && item.PlantId == PlantScope.PlantId) ||
                 log.EntityType == "User" && db.Users.Any(user => user.Id == log.EntityId &&
-                    (user.PlantId == PlantScope.PlantId || user.PlantId == null && (user.Role == "Admin" || user.Role == "Approver"))) ||
-                log.EntityType == "Category" || log.EntityType == "SoftwareCategory" || log.EntityType == "Vendor")
+                    (user.PlantId == PlantScope.PlantId || user.PlantId == null && user.Role == "Admin")) ||
+                log.EntityType == "Category" || log.EntityType == "SoftwareCategory" || log.EntityType == "Vendor");
+        }
+        var recentActivities = await activityQuery
             .OrderByDescending(log => log.Timestamp)
             .Take(8)
             .ToListAsync(cancellationToken);

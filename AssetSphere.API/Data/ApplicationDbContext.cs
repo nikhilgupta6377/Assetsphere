@@ -22,6 +22,12 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<AssetCategory> AssetCategories { get; set; }
 
+    public virtual DbSet<AssetDashboardField> AssetDashboardFields { get; set; }
+
+    public virtual DbSet<AssetDashboardSubfield> AssetDashboardSubfields { get; set; }
+
+    public virtual DbSet<AssetDashboardSubfieldAssignment> AssetDashboardSubfieldAssignments { get; set; }
+
     public virtual DbSet<AssetDisposal> AssetDisposals { get; set; }
 
     public virtual DbSet<AssetModel> AssetModels { get; set; }
@@ -71,6 +77,8 @@ public partial class ApplicationDbContext : DbContext
     public virtual DbSet<SoftwareLicense> SoftwareLicenses { get; set; }
 
     public virtual DbSet<User> Users { get; set; }
+
+    public virtual DbSet<UserAssetCategory> UserAssetCategories { get; set; }
 
     public virtual DbSet<Vendor> Vendors { get; set; }
 
@@ -164,6 +172,9 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.DepartmentId)
                 .HasMaxLength(50)
                 .HasColumnName("department_id");
+            entity.Property(e => e.DashboardLocationId)
+                .HasMaxLength(50)
+                .HasColumnName("dashboard_location_id");
             entity.Property(e => e.Description)
                 .HasMaxLength(1000)
                 .HasColumnName("description");
@@ -225,6 +236,11 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.LocationId)
                 .HasConstraintName("FK_assets_location");
 
+            entity.HasOne(d => d.DashboardLocation).WithMany(location => location.DashboardAssets)
+                .HasForeignKey(d => d.DashboardLocationId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_assets_dashboard_location");
+
             entity.HasOne(d => d.Plant).WithMany(p => p.Assets)
                 .HasForeignKey(d => d.PlantId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -233,6 +249,93 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(d => d.Vendor).WithMany(p => p.Assets)
                 .HasForeignKey(d => d.VendorId)
                 .HasConstraintName("FK_assets_vendor");
+        });
+
+        modelBuilder.Entity<AssetDashboardField>(entity =>
+        {
+            entity.ToTable("asset_dashboard_fields");
+
+            entity.HasIndex(field => new { field.CategoryId, field.DashboardStatus, field.Name },
+                "UQ_asset_dashboard_fields_category_status_name").IsUnique();
+
+            entity.Property(field => field.Id)
+                .HasMaxLength(50)
+                .HasColumnName("id");
+            entity.Property(field => field.CategoryId)
+                .HasMaxLength(50)
+                .HasColumnName("category_id");
+            entity.Property(field => field.DashboardStatus)
+                .HasMaxLength(30)
+                .HasColumnName("dashboard_status");
+            entity.Property(field => field.Name)
+                .HasMaxLength(200)
+                .HasColumnName("name");
+            entity.Property(field => field.CreatedAt)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(sysdatetime())")
+                .HasColumnName("created_at");
+
+            entity.HasOne(field => field.Category)
+                .WithMany(category => category.DashboardFields)
+                .HasForeignKey(field => field.CategoryId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_asset_dashboard_fields_category");
+        });
+
+        modelBuilder.Entity<AssetDashboardSubfield>(entity =>
+        {
+            entity.ToTable("asset_dashboard_subfields");
+
+            entity.HasIndex(subfield => new { subfield.FieldId, subfield.Name },
+                "UQ_asset_dashboard_subfields_field_name").IsUnique();
+
+            entity.Property(subfield => subfield.Id)
+                .HasMaxLength(50)
+                .HasColumnName("id");
+            entity.Property(subfield => subfield.FieldId)
+                .HasMaxLength(50)
+                .HasColumnName("field_id");
+            entity.Property(subfield => subfield.Name)
+                .HasMaxLength(200)
+                .HasColumnName("name");
+            entity.Property(subfield => subfield.CreatedAt)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(sysdatetime())")
+                .HasColumnName("created_at");
+
+            entity.HasOne(subfield => subfield.Field)
+                .WithMany(field => field.Subfields)
+                .HasForeignKey(subfield => subfield.FieldId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_asset_dashboard_subfields_field");
+        });
+
+        modelBuilder.Entity<AssetDashboardSubfieldAssignment>(entity =>
+        {
+            entity.ToTable("asset_dashboard_subfield_assignments");
+
+            entity.HasKey(assignment => new { assignment.AssetId, assignment.SubfieldId });
+
+            entity.HasIndex(assignment => assignment.SubfieldId,
+                "IX_asset_dashboard_subfield_assignments_subfield_id");
+
+            entity.Property(assignment => assignment.AssetId)
+                .HasMaxLength(80)
+                .HasColumnName("asset_id");
+            entity.Property(assignment => assignment.SubfieldId)
+                .HasMaxLength(50)
+                .HasColumnName("subfield_id");
+
+            entity.HasOne(assignment => assignment.Asset)
+                .WithMany(asset => asset.DashboardSubfieldAssignments)
+                .HasForeignKey(assignment => assignment.AssetId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_asset_dashboard_subfield_assignments_asset");
+            entity.HasOne(assignment => assignment.Subfield)
+                .WithMany(subfield => subfield.Assignments)
+                .HasForeignKey(assignment => assignment.SubfieldId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_asset_dashboard_subfield_assignments_subfield");
         });
 
         modelBuilder.Entity<AssetAssignment>(entity =>
@@ -864,7 +967,9 @@ public partial class ApplicationDbContext : DbContext
         {
             entity.ToTable("employees");
 
-            entity.HasIndex(e => e.Email, "UQ_employees_email").IsUnique();
+            entity.HasIndex(e => e.Email, "UQ_employees_email")
+                .IsUnique()
+                .HasFilter("[email] IS NOT NULL");
 
             entity.HasIndex(e => e.EmployeeId, "UQ_employees_empid").IsUnique();
 
@@ -1652,7 +1757,10 @@ public partial class ApplicationDbContext : DbContext
         {
             entity.ToTable("users");
 
-            entity.HasIndex(e => e.Email, "UQ_users_email").IsUnique();
+            entity.HasIndex(e => e.EmployeeId, "UQ_users_employee_id").IsUnique();
+            entity.HasIndex(e => e.Email, "UQ_users_email")
+                .IsUnique()
+                .HasFilter("[email] IS NOT NULL");
 
             entity.Property(e => e.Id)
                 .HasMaxLength(50)
@@ -1667,12 +1775,20 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.DepartmentId)
                 .HasMaxLength(50)
                 .HasColumnName("department_id");
+            entity.Property(e => e.EmployeeId)
+                .IsRequired()
+                .HasMaxLength(50)
+                .HasColumnName("employee_id");
             entity.Property(e => e.Email)
+                .IsRequired(false)
                 .HasMaxLength(200)
                 .HasColumnName("email");
             entity.Property(e => e.FullName)
                 .HasMaxLength(150)
                 .HasColumnName("full_name");
+            entity.Property(e => e.IsActive)
+                .HasDefaultValue(true)
+                .HasColumnName("is_active");
             entity.Property(e => e.PasswordHash)
                 .HasMaxLength(200)
                 .HasColumnName("password_hash");
@@ -1694,6 +1810,37 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(d => d.Plant).WithMany(p => p.Users)
                 .HasForeignKey(d => d.PlantId)
                 .HasConstraintName("FK_users_plant");
+        });
+
+        modelBuilder.Entity<UserAssetCategory>(entity =>
+        {
+            entity.ToTable("user_asset_categories");
+
+            entity.HasKey(item => new { item.UserId, item.CategoryId });
+
+            entity.HasIndex(item => item.CategoryId, "IX_user_asset_categories_category_id");
+
+            entity.Property(item => item.UserId)
+                .HasMaxLength(50)
+                .HasColumnName("user_id");
+            entity.Property(item => item.CategoryId)
+                .HasMaxLength(50)
+                .HasColumnName("category_id");
+            entity.Property(item => item.CreatedAt)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(sysdatetime())")
+                .HasColumnName("created_at");
+
+            entity.HasOne(item => item.User)
+                .WithMany(user => user.AssignedCategories)
+                .HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_user_asset_categories_user");
+            entity.HasOne(item => item.Category)
+                .WithMany(category => category.AssignedUsers)
+                .HasForeignKey(item => item.CategoryId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_user_asset_categories_category");
         });
 
         modelBuilder.Entity<Vendor>(entity =>

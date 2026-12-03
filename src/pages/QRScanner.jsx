@@ -16,6 +16,7 @@ import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import { api } from "../services/api.js";
 import { StatusBadge } from "../components/StatusBadge.jsx";
 import { PrintLabelModal } from "../components/PrintLabelModal.jsx";
+import { getAssetNumberFromQr } from "../utils/assetQr.js";
 const QRScanner = ({ onNavigate }) => {
   const [manualCode, setManualCode] = useState("");
   const [isScanning, setIsScanning] = useState(false);
@@ -32,7 +33,7 @@ const QRScanner = ({ onNavigate }) => {
     setLookupLoading(true);
     setLookupError(null);
     try {
-      const res = await api.lookupAsset(code.trim());
+      const res = await api.lookupAsset(getAssetNumberFromQr(code));
       if (res.asset) {
         setActiveAsset(res.asset);
         setScanHistory((prev) => [

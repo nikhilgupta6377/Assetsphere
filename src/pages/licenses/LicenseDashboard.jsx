@@ -74,7 +74,7 @@ const LicenseDashboard = ({ onNavigate }) => {
         /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Real-time software product utilization, seat allocation, license expiry schedules, and compliance tracking." })
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-        ["Admin", "IT Support", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsxs(Fragment, { children: [
+        user?.role === "Admin" && /* @__PURE__ */ jsxs(Fragment, { children: [
           /* @__PURE__ */ jsxs(
             "button",
             {
@@ -98,7 +98,7 @@ const LicenseDashboard = ({ onNavigate }) => {
             }
           )
         ] }),
-        user?.role === "Employee" && /* @__PURE__ */ jsxs(
+        user?.role === "Admin" && /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: () => onNavigate("/licenses/requests"),
@@ -129,7 +129,7 @@ const LicenseDashboard = ({ onNavigate }) => {
         ] })
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "bg-white p-3 rounded-xl border border-slate-200 shadow-xs", children: [
-        /* @__PURE__ */ jsx("span", { className: "text-[11px] font-medium text-slate-500 block truncate", children: "Total Purchased" }),
+        /* @__PURE__ */ jsx("span", { className: "text-[11px] font-medium text-slate-500 block truncate", children: "Total Seats" }),
         /* @__PURE__ */ jsxs("div", { className: "mt-1 flex items-baseline justify-between", children: [
           /* @__PURE__ */ jsx("span", { className: "text-xl font-bold font-mono tabular-nums text-slate-900", children: summary.total_purchased || 0 }),
           /* @__PURE__ */ jsx(KeyRound, { className: "w-4 h-4 text-slate-400 shrink-0" })
@@ -143,7 +143,7 @@ const LicenseDashboard = ({ onNavigate }) => {
         ] })
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "bg-white p-3 rounded-xl border border-slate-200 shadow-xs", children: [
-        /* @__PURE__ */ jsx("span", { className: "text-[11px] font-medium text-slate-500 block truncate", children: "Assigned Seats" }),
+        /* @__PURE__ */ jsx("span", { className: "text-[11px] font-medium text-slate-500 block truncate", children: "Used Seats" }),
         /* @__PURE__ */ jsxs("div", { className: "mt-1 flex items-baseline justify-between", children: [
           /* @__PURE__ */ jsx("span", { className: "text-xl font-bold font-mono tabular-nums text-blue-600", children: summary.assigned_licenses || 0 }),
           /* @__PURE__ */ jsx(Laptop, { className: "w-4 h-4 text-blue-500 shrink-0" })
@@ -248,7 +248,7 @@ const LicenseDashboard = ({ onNavigate }) => {
           /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
             /* @__PURE__ */ jsx("div", { className: "w-3 h-3 rounded-full bg-blue-500" }),
             /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-slate-500 block text-[10px]", children: "Assigned" }),
+              /* @__PURE__ */ jsx("span", { className: "text-slate-500 block text-[10px]", children: "Used" }),
               /* @__PURE__ */ jsxs("span", { className: "font-bold text-slate-900 font-mono tabular-nums", children: [
                 summary.assigned_licenses || 0,
                 " seats"
@@ -362,7 +362,7 @@ const LicenseDashboard = ({ onNavigate }) => {
                 lic.plant_name,
                 " \xB7 ",
                 lic.assigned_count,
-                " active seats in use"
+                " used seats"
               ] })
             ] }),
             /* @__PURE__ */ jsxs("div", { className: "text-right shrink-0", children: [

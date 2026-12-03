@@ -136,7 +136,7 @@ const Procurement = ({ onNavigate }) => {
       setPoItems(poItems.filter((_, i) => i !== idx));
     }
   };
-  const canManageProcurement = user?.role === "Admin" || user?.role === "IT Support" || user?.role === "Store Manager";
+  const canManageProcurement = user?.role === "Admin";
   return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
       /* @__PURE__ */ jsxs("div", { children: [

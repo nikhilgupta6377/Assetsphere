@@ -116,8 +116,9 @@ The application exposes only the Chennai Plant (`plant-chennai`). Plant switchin
 - Live data preview table with instant Excel (.xlsx) and CSV downloads.
 
 ### 4.8 Software License Management
-- **License Dashboard**: Live KPIs tracking Total Products, Total Purchased, Available, Assigned, Expired, Expiring Soon, and Renewal Pending alongside Recharts visual analytics.
-- **License Inventory**: Complete software registry supporting 6 license models (*Per User*, *Per Device*, *Per Seat*, *Volume*, *Subscription*, *Perpetual*), masked license keys with RBAC-protected reveal, capacity progress indicators, vendor invoicing, and detailed dossiers.
+- **License Dashboard**: Live KPIs tracking software products, total and used seats, available seats, expiry, and renewal status alongside Recharts visual analytics.
+- **License Inventory**: Complete software registry supporting spreadsheet import for Software Name, License Key, PO No, Total Seats, Used Seats, and Expiry Date. `.xlsx` imports update matching Software Name + PO No records without deleting unrelated licenses; product keys stay masked except for authorized reveal.
+- **Spreadsheet import**: Use the Admin-only **Import .xlsx** action in License Inventory. The first worksheet must contain `Software Name`, `License Key`, `PO No`, `Total Seats`, `Used Seats`, and `Expiry Date` headers; blank Used Seats are treated as zero. Up to 500 rows are accepted per import.
 - **Software Categories**: Predefined enterprise categories (Operating Systems, Office & Productivity, Antivirus & Security, Development Tools, Database Software, Design & Engineering, Cloud & SaaS, ERP & Business Applications) with custom category creation.
 - **Seat Assignment & Custody**: Atomic assignment to employees and/or hardware devices with real-time seat availability validation, automatic seat count synchronization, reassignment, and release workflows.
 - **Expiry & Renewal Workflow**: Proactive expiration tracking (Expired, 7d, 15d, 30d, 60d). Within 30 days of expiry, a scheduled process creates one approval request per license expiry cycle and notifies all Chennai IT Support users in-app and by email; renewal execution is blocked until an administrator approves it. Approved renewals record the new expiry, cost, PO, and invoice while maintaining renewal history.
@@ -189,6 +190,7 @@ The application exposes only the Chennai Plant (`plant-chennai`). Plant switchin
 - `GET /api/licenses/:id` — Full license dossier with assignment history and renewal records
 - `GET /api/licenses/:id/key` — Reveal masked product key (authorized roles only, logged to audit trail)
 - `POST /api/licenses` — Register new software license with seat counts and vendor PO details
+- `POST /api/licenses/import/spreadsheet` — Import or update license rows from an `.xlsx` worksheet
 - `PUT /api/licenses/:id` — Update license attributes and seat counts
 - `DELETE /api/licenses/:id` — Archive license record
 - `GET /api/licenses/assignments/all` — Custody ledger with status, employee, and device filters

@@ -1,8 +1,16 @@
+import { Trash2 } from "lucide-react";
+
 const activeFields = (fields) => fields
   .filter((field) => field.is_enabled && !field.is_deleted)
   .sort((left, right) => left.display_order - right.display_order || left.label.localeCompare(right.label));
 
-export function TechnicalSpecificationInputFields({ fields, values, onChange }) {
+export function TechnicalSpecificationInputFields({
+  fields,
+  values,
+  onChange,
+  onDeleteField,
+  deletingFieldId
+}) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {activeFields(fields).map((field) => {
@@ -12,55 +20,69 @@ export function TechnicalSpecificationInputFields({ fields, values, onChange }) 
         const update = (nextValue) => onChange(field.field_key, nextValue);
 
         return (
-          <label key={field.id} className={field.field_type === "Checkbox" ? "flex items-center gap-2 text-sm text-slate-700" : "block text-sm text-slate-700"}>
-            {field.field_type === "Checkbox" ? (
-              <>
-                <input
-                  type="checkbox"
-                  checked={value === true}
-                  required={field.is_required && value !== true}
-                  onChange={(event) => update(event.target.checked)}
-                />
-                <span>{field.label}{field.is_required ? " *" : ""}</span>
-              </>
-            ) : (
-              <>
-                <span className="block mb-1 font-medium">
-                  {field.label}{field.is_required ? " *" : ""}
-                </span>
-                {field.field_type === "Dropdown" ? (
-                  <select
-                    className={className}
-                    value={value ?? ""}
-                    required={field.is_required}
-                    onChange={(event) => update(event.target.value)}
-                  >
-                    <option value="">Select {field.label.toLowerCase()}...</option>
-                    {field.options.map((option) => (
-                      <option key={option} value={option}>{option}</option>
-                    ))}
-                  </select>
-                ) : (
+          <div key={field.id} className="min-w-0">
+            <label className={field.field_type === "Checkbox" ? "flex items-center gap-2 text-sm text-slate-700" : "block text-sm text-slate-700"}>
+              {field.field_type === "Checkbox" ? (
+                <>
                   <input
-                    className={className}
-                    type={field.field_type === "Number" ? "number" : field.field_type === "Date" ? "date" : "text"}
-                    value={value ?? ""}
-                    required={field.is_required}
-                    step={field.field_type === "Number" ? "any" : undefined}
-                    min={field.field_type === "Number" ? rules.min : field.field_type === "Date" ? rules.min_date : undefined}
-                    max={field.field_type === "Number" ? rules.max : field.field_type === "Date" ? rules.max_date : undefined}
-                    minLength={field.field_type === "Text" ? rules.min_length : undefined}
-                    maxLength={field.field_type === "Text" ? rules.max_length : undefined}
-                    pattern={field.field_type === "Text" ? rules.pattern : undefined}
-                    onChange={(event) => {
-                      const nextValue = event.target.value;
-                      update(field.field_type === "Number" && nextValue !== "" ? Number(nextValue) : nextValue);
-                    }}
+                    type="checkbox"
+                    checked={value === true}
+                    required={field.is_required && value !== true}
+                    onChange={(event) => update(event.target.checked)}
                   />
-                )}
-              </>
+                  <span>{field.label}{field.is_required ? " *" : ""}</span>
+                </>
+              ) : (
+                <>
+                  <span className="mb-1 block font-medium">
+                    {field.label}{field.is_required ? " *" : ""}
+                  </span>
+                  {field.field_type === "Dropdown" ? (
+                    <select
+                      className={className}
+                      value={value ?? ""}
+                      required={field.is_required}
+                      onChange={(event) => update(event.target.value)}
+                    >
+                      <option value="">Select {field.label.toLowerCase()}...</option>
+                      {field.options.map((option) => (
+                        <option key={option} value={option}>{option}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className={className}
+                      type={field.field_type === "Number" ? "number" : field.field_type === "Date" ? "date" : "text"}
+                      value={value ?? ""}
+                      required={field.is_required}
+                      step={field.field_type === "Number" ? "any" : undefined}
+                      min={field.field_type === "Number" ? rules.min : field.field_type === "Date" ? rules.min_date : undefined}
+                      max={field.field_type === "Number" ? rules.max : field.field_type === "Date" ? rules.max_date : undefined}
+                      minLength={field.field_type === "Text" ? rules.min_length : undefined}
+                      maxLength={field.field_type === "Text" ? rules.max_length : undefined}
+                      pattern={field.field_type === "Text" ? rules.pattern : undefined}
+                      onChange={(event) => {
+                        const nextValue = event.target.value;
+                        update(field.field_type === "Number" && nextValue !== "" ? Number(nextValue) : nextValue);
+                      }}
+                    />
+                  )}
+                </>
+              )}
+            </label>
+            {onDeleteField && (
+              <button
+                type="button"
+                disabled={deletingFieldId === field.id}
+                onClick={() => onDeleteField(field)}
+                aria-label={`Delete ${field.label} column`}
+                className="mt-1 inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 className="h-3 w-3" />
+                {deletingFieldId === field.id ? "Deleting..." : "Delete column"}
+              </button>
             )}
-          </label>
+          </div>
         );
       })}
     </div>

@@ -107,6 +107,36 @@ public sealed class AssetsController(
         });
     }
 
+    [HttpGet("next-number")]
+    [Authorize(Roles = "Admin,IT Manager")]
+    public async Task<IActionResult> GetNextAssetNumber(
+        [FromQuery(Name = "category_id")] string? categoryId,
+        [FromQuery(Name = "dashboard_location_id")] string? dashboardLocationId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(categoryId))
+            return BadRequest(new { error = "An asset category is required." });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, categoryId, cancellationToken))
+            return NotFound(new { error = "Asset category was not found." });
+
+        if (!string.IsNullOrWhiteSpace(dashboardLocationId))
+        {
+            var locationExists = await db.AssetDashboardFields.AnyAsync(location =>
+                location.Id == dashboardLocationId &&
+                location.CategoryId == categoryId &&
+                location.DashboardStatus == "Available",
+                cancellationToken);
+            if (!locationExists)
+                return BadRequest(new { error = "The selected location must be an Available Stock location for this asset category." });
+        }
+
+        var category = await db.AssetCategories.FirstOrDefaultAsync(item => item.Id == categoryId, cancellationToken);
+        if (category is null)
+            return NotFound(new { error = "Asset category was not found." });
+
+        return Ok(new { asset_number = await NextAssetNumberAsync(category.Prefix, cancellationToken) });
+    }
+
     [HttpGet("lookup/{queryValue}")]
     public async Task<IActionResult> Lookup(string queryValue, CancellationToken cancellationToken)
     {
@@ -352,7 +382,7 @@ public sealed class AssetsController(
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager")]
+    [Authorize(Roles = "Admin,IT Manager")]
     public async Task<IActionResult> CreateAsset([FromBody] CreateAssetBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.Name) || string.IsNullOrWhiteSpace(body.CategoryId) ||
@@ -363,13 +393,23 @@ public sealed class AssetsController(
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Assets can only be created for Chennai Plant." });
         if (!await db.AssetCategories.AnyAsync(item => item.Id == body.CategoryId, cancellationToken))
             return BadRequest(new { error = "Asset category was not found." });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, body.CategoryId, cancellationToken))
+            return Forbid();
         var departmentId = NormalizeOptionalId(body.DepartmentId);
         var locationId = NormalizeOptionalId(body.LocationId);
+        var dashboardLocationId = NormalizeOptionalId(body.DashboardLocationId);
         var vendorId = NormalizeOptionalId(body.VendorId);
         var modelId = NormalizeOptionalId(body.ModelId);
         var referenceError = await ValidateAssetReferencesAsync(departmentId, locationId, vendorId, modelId, body.CategoryId, cancellationToken);
         if (referenceError is not null)
             return BadRequest(new { error = referenceError });
+        if (dashboardLocationId is not null &&
+            !await db.AssetDashboardFields.AnyAsync(location =>
+                location.Id == dashboardLocationId &&
+                location.CategoryId == body.CategoryId &&
+                location.DashboardStatus == "Available",
+                cancellationToken))
+            return BadRequest(new { error = "The selected location must be an Available Stock location for this asset category." });
         if (!string.IsNullOrWhiteSpace(body.SerialNumber) &&
             await db.Assets.AnyAsync(item => item.SerialNumber == body.SerialNumber.Trim() && !item.IsDeleted, cancellationToken))
             return BadRequest(new { error = $"An asset with Serial Number '{body.SerialNumber}' already exists." });
@@ -377,7 +417,6 @@ public sealed class AssetsController(
             body.CategoryId, body.CustomSpecsJson ?? "{}", null, cancellationToken);
         if (specifications.Error is not null)
             return BadRequest(new { error = specifications.Error });
-
         string assetNumber = string.Empty;
         string assetId = string.Empty;
         Asset asset = null!;
@@ -421,6 +460,7 @@ public sealed class AssetsController(
                 PlantId = PlantScope.PlantId,
                 DepartmentId = departmentId,
                 LocationId = locationId,
+                DashboardLocationId = dashboardLocationId,
                 Status = "Available",
                 Condition = body.Condition ?? "New",
                 PurchaseDate = purchaseDate,
@@ -468,12 +508,14 @@ public sealed class AssetsController(
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
+    [Authorize(Roles = "Admin,IT Manager")]
     public async Task<IActionResult> UpdateAsset(string id, [FromBody] UpdateAssetBody body, CancellationToken cancellationToken)
     {
         var asset = await db.Assets.FirstOrDefaultAsync(item =>
             item.Id == id && item.PlantId == PlantScope.PlantId && !item.IsDeleted, cancellationToken);
         if (asset is null)
+            return NotFound(new { error = "Asset not found" });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, asset.CategoryId, cancellationToken))
             return NotFound(new { error = "Asset not found" });
         if (body.PlantId is not null && body.PlantId != PlantScope.PlantId)
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Assets cannot be moved to another plant." });
@@ -486,7 +528,6 @@ public sealed class AssetsController(
         if (body.SerialNumber is not null &&
             await db.Assets.AnyAsync(item => item.Id != id && item.SerialNumber == body.SerialNumber.Trim() && !item.IsDeleted, cancellationToken))
             return BadRequest(new { error = "Serial number is already assigned to another asset." });
-
         asset.Name = body.Name ?? asset.Name;
         asset.DepartmentId = departmentId;
         asset.LocationId = locationId;
@@ -530,7 +571,7 @@ public sealed class AssetsController(
     }
 
     [HttpPost("{id}/retire")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin,IT Manager")]
     public async Task<IActionResult> RetireAsset(string id, [FromBody] RetireAssetBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.RetirementReason) || string.IsNullOrWhiteSpace(body.DisposalMethod))
@@ -538,6 +579,8 @@ public sealed class AssetsController(
         var asset = await db.Assets.FirstOrDefaultAsync(item =>
             item.Id == id && item.PlantId == PlantScope.PlantId && !item.IsDeleted, cancellationToken);
         if (asset is null)
+            return NotFound(new { error = "Asset not found" });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, asset.CategoryId, cancellationToken))
             return NotFound(new { error = "Asset not found" });
         if (asset.Status == "Retired")
             return BadRequest(new { error = "Asset is already marked as Retired" });
@@ -575,8 +618,34 @@ public sealed class AssetsController(
         return Ok(new { success = true, message = $"Asset {asset.AssetNumber} has been retired." });
     }
 
+    [HttpDelete("{id}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> DeleteAsset(string id, CancellationToken cancellationToken)
+    {
+        var asset = await db.Assets.FirstOrDefaultAsync(item =>
+            item.Id == id && item.PlantId == PlantScope.PlantId && !item.IsDeleted, cancellationToken);
+        if (asset is null)
+            return NotFound(new { error = "Asset not found." });
+
+        asset.IsDeleted = true;
+        asset.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
+        await activity.LogAsync(userId, User.Identity?.Name ?? userId, "ASSET_DELETED", "Asset", id, asset.AssetNumber,
+            previousValues: new { status = asset.Status },
+            newValues: new { is_deleted = true },
+            remarks: $"Asset {asset.AssetNumber} was deleted by an administrator.",
+            cancellationToken: cancellationToken);
+        return Ok(new { success = true, message = $"Asset {asset.AssetNumber} was deleted." });
+    }
+
     private IQueryable<Asset> ChennaiAssets() =>
-        db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted);
+        AssetCategoryAccess.ScopeAssets(
+            db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted),
+            User,
+            db);
 
     private static string? NormalizeOptionalId(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -617,7 +686,7 @@ public sealed class AssetsController(
         string candidate;
         do
         {
-            candidate = $"{prefix}-{next++:D6}";
+            candidate = $"{prefix}-{next++:D5}";
         } while (existingNumbers.Contains(candidate, StringComparer.OrdinalIgnoreCase));
         return candidate;
     }
@@ -757,7 +826,7 @@ public sealed class AssetsController(
         DateOnly? PurchaseDate, decimal? PurchaseCost, string? VendorId, string? PoNumber,
         string? InvoiceNumber, DateOnly? WarrantyStart, DateOnly? WarrantyExpiry,
         string? AmcDetails, string? SerialNumber, string? Barcode, string? Description,
-        string? ImageUrl, string? CustomSpecsJson);
+        string? ImageUrl, string? CustomSpecsJson, string? DashboardLocationId);
 
     public sealed record UpdateAssetBody(
         string? Name, string? PlantId, string? DepartmentId, string? LocationId, string? Condition,

@@ -61,7 +61,7 @@ const Locations = () => {
     const q = search.toLowerCase();
     return loc.building.toLowerCase().includes(q) || loc.room.toLowerCase().includes(q) || loc.plant_name?.toLowerCase().includes(q) || loc.rack?.toLowerCase().includes(q);
   });
-  const canManage = user?.role === "Admin" || user?.role === "IT Support";
+  const canManage = user?.role === "Admin";
   return /* @__PURE__ */ jsxs("div", { className: "p-6 max-w-7xl mx-auto space-y-5", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200", children: [
       /* @__PURE__ */ jsxs("div", { children: [

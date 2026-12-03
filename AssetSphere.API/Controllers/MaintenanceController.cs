@@ -75,7 +75,7 @@ public sealed class MaintenanceController(
     }
 
     [HttpGet("approval-settings")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin,IT Supporter")]
     public async Task<IActionResult> GetApprovalSettings(CancellationToken cancellationToken)
     {
         var setting = await db.MaintenanceApprovalSettings
@@ -92,7 +92,7 @@ public sealed class MaintenanceController(
     }
 
     [HttpPut("approval-settings")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateApprovalSettings(
         [FromBody] ApprovalSettingsBody body,
         CancellationToken cancellationToken)
@@ -104,10 +104,12 @@ public sealed class MaintenanceController(
             return BadRequest(new { error = "Enter a valid approver email address." });
 
         var approverUser = await db.Users.FirstOrDefaultAsync(user =>
+            user.Email != null &&
             user.Email.ToLower() == email.ToLower() &&
             (user.PlantId == PlantScope.PlantId || user.Role == "Admin"),
             cancellationToken);
         var approverEmployee = await db.Employees.FirstOrDefaultAsync(employee =>
+            employee.Email != null &&
             employee.Email.ToLower() == email.ToLower() &&
             employee.PlantId == PlantScope.PlantId &&
             employee.Status == "Active",
@@ -201,17 +203,19 @@ public sealed class MaintenanceController(
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager")]
+    [Authorize(Roles = "Admin,IT Supporter,IT Manager")]
     public async Task<IActionResult> CreateTicket([FromBody] CreateTicketBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.AssetId) || string.IsNullOrWhiteSpace(body.ProblemDescription))
             return BadRequest(new { error = "Asset and Problem Description are required." });
         var asset = await db.Assets
             .Where(item => item.Id == body.AssetId && item.PlantId == PlantScope.PlantId && !item.IsDeleted)
-            .Select(item => new { item.Id, item.AssetNumber })
+            .Select(item => new { item.Id, item.AssetNumber, item.CategoryId })
             .FirstOrDefaultAsync(cancellationToken);
         if (asset is null)
             return BadRequest(new { error = "Asset not found in Chennai Plant." });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, asset.CategoryId, cancellationToken))
+            return NotFound(new { error = "Asset not found in Chennai Plant." });
         if (body.VendorId is not null && !await db.Vendors.AnyAsync(item => item.Id == body.VendorId, cancellationToken))
             return BadRequest(new { error = "Vendor not found." });
         var approvalSetting = await db.MaintenanceApprovalSettings
@@ -219,11 +223,13 @@ public sealed class MaintenanceController(
         if (approvalSetting is null)
             return Conflict(new { error = "Configure a maintenance approver in Settings before creating tickets." });
         var approverUser = await db.Users
-            .Where(item => item.Email.ToLower() == approvalSetting.ApproverEmail.ToLower() &&
+            .Where(item => item.Email != null &&
+                item.Email.ToLower() == approvalSetting.ApproverEmail.ToLower() &&
                 (item.PlantId == PlantScope.PlantId || item.Role == "Admin"))
             .Select(item => new { item.Id, item.Email })
             .FirstOrDefaultAsync(cancellationToken);
         var approverEmployeeExists = await db.Employees.AnyAsync(item =>
+            item.Email != null &&
             item.Email.ToLower() == approvalSetting.ApproverEmail.ToLower() &&
             item.PlantId == PlantScope.PlantId &&
             item.Status == "Active",
@@ -361,6 +367,8 @@ public sealed class MaintenanceController(
         [FromBody] TicketApprovalBody body,
         CancellationToken cancellationToken)
     {
+        if (User.IsInRole("IT Supporter"))
+            return Forbid();
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(userId))
             return Unauthorized();
@@ -491,6 +499,8 @@ public sealed class MaintenanceController(
         [FromBody] EmailApprovalBody body,
         CancellationToken cancellationToken)
     {
+        if (User.Identity?.IsAuthenticated == true && User.IsInRole("IT Supporter"))
+            return Forbid();
         var tokenHash = MaintenanceApprovalLinkService.Hash(body.Token);
         if (tokenHash is null)
             return NotFound(new { error = "This approval link is invalid, expired, or already used." });
@@ -577,7 +587,7 @@ public sealed class MaintenanceController(
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateTicket(string id, [FromBody] UpdateTicketBody body, CancellationToken cancellationToken)
     {
         var ticket = await db.MaintenanceTickets.FirstOrDefaultAsync(item =>

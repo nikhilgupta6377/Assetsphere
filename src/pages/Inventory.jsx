@@ -8,7 +8,6 @@ import {
   Printer,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   Check,
   X,
   FileSpreadsheet,
@@ -193,7 +192,7 @@ const Inventory = ({ onNavigate }) => {
             ]
           }
         ),
-        (user?.role === "Admin" || user?.role === "IT Support" || user?.role === "IT Engineer" || user?.role === "Store Manager") && /* @__PURE__ */ jsxs(
+        (user?.role === "Admin" || user?.role === "IT Manager") && /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: () => {
@@ -416,15 +415,6 @@ const Inventory = ({ onNavigate }) => {
                       children: /* @__PURE__ */ jsx(Printer, { className: "w-3.5 h-3.5" })
                     }
                   ),
-                  /* @__PURE__ */ jsx(
-                    "button",
-                    {
-                      onClick: () => onNavigate(`/inventory/${asset.id}`),
-                      title: "Open Detail View",
-                      className: "p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors",
-                      children: /* @__PURE__ */ jsx(ExternalLink, { className: "w-3.5 h-3.5" })
-                    }
-                  )
                 ] }) })
               ]
             },
@@ -667,7 +657,7 @@ const Inventory = ({ onNavigate }) => {
             categoryName: categories.find((category) => category.id === formData.category_id)?.name,
             values: technicalSpecificationValues,
             onChange: (key, value) => setTechnicalSpecificationValues((current) => ({ ...current, [key]: value })),
-            canManageFields: user?.role === "Admin" || user?.role === "IT Support"
+            canManageFields: user?.role === "Admin"
           })
         }),
         /* @__PURE__ */ jsxs("div", { className: "pt-4 border-t border-slate-200 flex items-center justify-end gap-3", children: [

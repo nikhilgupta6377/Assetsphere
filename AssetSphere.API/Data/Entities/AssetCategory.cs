@@ -21,9 +21,13 @@ public partial class AssetCategory
 
     public virtual ICollection<AssetModel> AssetModels { get; set; } = new List<AssetModel>();
 
+    public virtual ICollection<AssetDashboardField> DashboardFields { get; set; } = new List<AssetDashboardField>();
+
     public virtual ICollection<AssetRequest> AssetRequests { get; set; } = new List<AssetRequest>();
 
     public virtual ICollection<Asset> Assets { get; set; } = new List<Asset>();
+
+    public virtual ICollection<UserAssetCategory> AssignedUsers { get; set; } = new List<UserAssetCategory>();
 
     public virtual ICollection<CategoryTechnicalSpecificationField> TechnicalSpecificationFields { get; set; } =
         new List<CategoryTechnicalSpecificationField>();

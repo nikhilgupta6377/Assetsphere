@@ -10,12 +10,14 @@ import {
   Pencil
 } from "lucide-react";
 import QRCode from "qrcode";
+import { createAssetQrPayload } from "../utils/assetQr.js";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { StatusBadge, ConditionBadge } from "../components/StatusBadge.jsx";
 import { PrintLabelModal } from "../components/PrintLabelModal.jsx";
 import { TechnicalSpecificationEditorModal } from "../components/TechnicalSpecificationEditorModal.jsx";
 import { TechnicalSpecificationValues } from "../components/TechnicalSpecificationFields.jsx";
+import { AssetEditModal } from "../components/AssetEditModal.jsx";
 const AssetDetail = ({ assetId, onNavigate, onBack }) => {
   const { user } = useAuth();
   const [asset, setAsset] = useState(null);
@@ -34,6 +36,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
   const [showMaintenanceModal, setShowMaintenanceModal] = useState(false);
   const [showRetireModal, setShowRetireModal] = useState(false);
   const [showSpecificationEditor, setShowSpecificationEditor] = useState(false);
+  const [showAssetEditor, setShowAssetEditor] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
@@ -75,11 +78,15 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
         setTechnicalSpecificationError("Saved technical specification data could not be read; it has been left unchanged.");
       }
       if (res.asset?.asset_number) {
-        QRCode.toDataURL(res.asset.asset_number, {
+        QRCode.toDataURL(createAssetQrPayload(res.asset), {
           width: 180,
           margin: 1,
+          errorCorrectionLevel: "L",
           color: { dark: "#0f172a", light: "#ffffff" }
-        }).then(setQrDataUrl);
+        }).then(setQrDataUrl).catch((qrError) => {
+          console.error("Failed to generate full asset QR:", qrError);
+          setActionError("Could not encode all asset details in a QR code.");
+        });
       }
     } catch (err) {
       console.error(err);
@@ -131,6 +138,19 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
       setActionLoading(false);
     }
   };
+  const handleDeleteAsset = async () => {
+    if (!asset || !window.confirm(`Delete asset ${asset.asset_number}? It will be removed from active inventory.`)) return;
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      await api.deleteAsset(asset.id);
+      onNavigate("/inventory");
+    } catch (err) {
+      setActionError(err.message || "Failed to delete asset.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
   if (loading || !asset) {
     return /* @__PURE__ */ jsx("div", { className: "p-8 flex items-center justify-center min-h-[60vh]", children: /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-3", children: [
       /* @__PURE__ */ jsx("div", { className: "w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" }),
@@ -161,6 +181,19 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
         ] })
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+        ["Admin", "IT Manager"].includes(user?.role || "") && /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            disabled: actionLoading,
+            onClick: () => setShowAssetEditor(true),
+            className: "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-xs transition-colors disabled:opacity-50",
+            children: [
+              /* @__PURE__ */ jsx(Pencil, { className: "w-3.5 h-3.5" }),
+              /* @__PURE__ */ jsx("span", { children: "Edit Asset" })
+            ]
+          }
+        ),
         /* @__PURE__ */ jsxs(
           "button",
           {
@@ -172,7 +205,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
             ]
           }
         ),
-        !isRetired && isAvailable && /* @__PURE__ */ jsxs(
+        !isRetired && isAvailable && ["Admin", "IT Manager"].includes(user?.role || "") && /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: () => onNavigate("/assignments"),
@@ -183,7 +216,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
             ]
           }
         ),
-        !isRetired && isAssigned && /* @__PURE__ */ jsxs(
+        !isRetired && isAssigned && ["Admin", "IT Manager"].includes(user?.role || "") && /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: () => onNavigate("/assignments"),
@@ -205,7 +238,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
             ]
           }
         ),
-        !isRetired && (user?.role === "Admin" || user?.role === "IT Support") && /* @__PURE__ */ jsxs(
+        !isRetired && (user?.role === "Admin" || user?.role === "IT Manager") && /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: () => setShowRetireModal(true),
@@ -215,9 +248,23 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
               /* @__PURE__ */ jsx("span", { children: "Decommission" })
             ]
           }
+        ),
+        user?.role === "Admin" && /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            disabled: actionLoading,
+            onClick: handleDeleteAsset,
+            className: "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors disabled:opacity-50",
+            children: [
+              /* @__PURE__ */ jsx(Trash2, { className: "w-3.5 h-3.5" }),
+              /* @__PURE__ */ jsx("span", { children: "Delete Asset" })
+            ]
+          }
         )
       ] })
     ] }),
+    actionError && /* @__PURE__ */ jsx("p", { role: "alert", className: "rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700", children: actionError }),
     /* @__PURE__ */ jsx("div", { className: "flex items-center gap-1 border-b border-slate-200 text-xs font-medium text-slate-600 overflow-x-auto", children: [
       { id: "overview", label: "Specifications & Ownership" },
       { id: "assignments", label: `Assignments (${assignmentHistory.length})` },
@@ -273,7 +320,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
         /* @__PURE__ */ jsxs("div", { className: "bg-white p-5 rounded-xl border border-slate-200 shadow-xs", children: [
           /* @__PURE__ */ jsxs("div", { className: "mb-4 flex items-center justify-between", children: [
             /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold uppercase tracking-wider text-slate-400", children: "Technical Specifications" }),
-            (user?.role === "Admin" || user?.role === "IT Support" || user?.role === "IT Engineer") && /* @__PURE__ */ jsxs(
+            user?.role === "Admin" && /* @__PURE__ */ jsxs(
               "button",
               {
                 type: "button",
@@ -461,7 +508,7 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
           /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-slate-900", children: "Installed & Bound Software Licenses" }),
           /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500", children: "Operating systems, enterprise productivity, CAD, and security agent licenses allocated to this device." })
         ] }),
-        ["Admin", "IT Support", "IT Engineer"].includes(user?.role || "") && /* @__PURE__ */ jsx(
+        user?.role === "Admin" && /* @__PURE__ */ jsx(
           "button",
           {
             onClick: () => onNavigate("/licenses/assignments"),
@@ -585,6 +632,11 @@ const AssetDetail = ({ assetId, onNavigate, onBack }) => {
         ] })
       ] }, log.id)) })
     ] }),
+    showAssetEditor && /* @__PURE__ */ jsx(AssetEditModal, {
+      asset,
+      onClose: () => setShowAssetEditor(false),
+      onSaved: loadData
+    }),
     showSpecificationEditor && /* @__PURE__ */ jsx(TechnicalSpecificationEditorModal, {
       asset,
       fields: technicalSpecificationFields,

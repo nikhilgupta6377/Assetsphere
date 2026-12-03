@@ -20,13 +20,13 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
         [FromQuery(Name = "category_id")] string? categoryId,
         CancellationToken cancellationToken)
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var email = User.FindFirstValue(ClaimTypes.Email);
         var query = db.AssetRequests.Where(request => request.PlantId == PlantScope.PlantId);
-        if (User.IsInRole("Employee"))
+        if (User.IsInRole("IT Manager"))
         {
-            query = query.Where(request => request.RequesterUserId == userId ||
-                request.EmployeeId != null && db.Employees.Any(employee => employee.Id == request.EmployeeId && employee.Email == email));
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            query = query.Where(request => userId != null &&
+                db.UserAssetCategories.Any(assignment =>
+                    assignment.UserId == userId && assignment.CategoryId == request.CategoryId));
         }
         if (HasFilter(status))
             query = query.Where(request => request.Status == status);
@@ -54,6 +54,8 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
         CancellationToken cancellationToken)
     {
         var assets = db.Assets.Where(asset => asset.PlantId == PlantScope.PlantId && !asset.IsDeleted);
+        if (User.IsInRole("IT Manager"))
+            assets = AssetCategoryAccess.ScopeAssets(assets, User, db);
         if (HasFilter(categoryId))
             assets = assets.Where(asset => asset.CategoryId == categoryId);
         var summary = await assets.GroupBy(_ => 1).Select(group => new
@@ -84,6 +86,8 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
             .Select(item => new { item.CategoryId })
             .FirstOrDefaultAsync(cancellationToken);
         if (request is null)
+            return NotFound(new { error = "Request not found" });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, request.CategoryId, cancellationToken))
             return NotFound(new { error = "Request not found" });
 
         var assets = await db.Assets
@@ -122,6 +126,8 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
             .FirstOrDefaultAsync(cancellationToken);
         if (request is null)
             return NotFound(new { error = "Request not found" });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, request.CategoryId, cancellationToken))
+            return NotFound(new { error = "Request not found" });
         var allocation = await db.AssetRequestAllocations
             .Where(item => item.RequestId == request.Id && item.Asset.PlantId == PlantScope.PlantId)
             .Select(item => new
@@ -143,6 +149,7 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
     }
 
     [HttpPost]
+    [Authorize(Roles = "Admin,IT Manager")]
     public async Task<IActionResult> CreateRequest([FromBody] CreateRequestBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.PlantId) ||
@@ -154,6 +161,8 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Only Chennai Plant is available in this system." });
         if (!await db.AssetCategories.AnyAsync(category => category.Id == body.CategoryId, cancellationToken))
             return BadRequest(new { error = "Asset category was not found." });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, body.CategoryId, cancellationToken))
+            return NotFound(new { error = "Asset category was not found." });
         if (body.DepartmentId is not null &&
             !await db.Departments.AnyAsync(department => department.Id == body.DepartmentId && department.PlantId == PlantScope.PlantId, cancellationToken))
             return BadRequest(new { error = "Department is not available in Chennai Plant." });
@@ -162,16 +171,6 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
             ?? throw new InvalidOperationException("Authenticated user identifier is missing.");
         var requesterName = body.RequesterName ?? User.Identity?.Name ?? "Unknown";
         var employeeId = body.EmployeeId;
-        if (User.IsInRole("Employee") && employeeId is null)
-        {
-            var email = User.FindFirstValue(ClaimTypes.Email);
-            var employee = await db.Employees.FirstOrDefaultAsync(item => item.Email == email && item.PlantId == PlantScope.PlantId, cancellationToken);
-            if (employee is not null)
-            {
-                employeeId = employee.Id;
-                requesterName = employee.FullName;
-            }
-        }
         if (employeeId is not null &&
             !await db.Employees.AnyAsync(employee => employee.Id == employeeId && employee.PlantId == PlantScope.PlantId, cancellationToken))
             return BadRequest(new { error = "Employee is not available in Chennai Plant." });
@@ -228,7 +227,7 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
     }
 
     [HttpPut("{id}/review")]
-    [Authorize(Roles = "Admin,IT Support,IT Manager,IT Supervisor")]
+    [Authorize(Roles = "Admin,IT Manager")]
     public async Task<IActionResult> ReviewRequest(string id, [FromBody] ReviewRequestBody body, CancellationToken cancellationToken)
     {
         if (body.Decision is not ("Approve" or "Reject"))
@@ -238,6 +237,8 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
         var request = await db.AssetRequests.FirstOrDefaultAsync(item =>
             item.Id == id && item.PlantId == PlantScope.PlantId, cancellationToken);
         if (request is null)
+            return NotFound(new { error = "Request not found" });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, request.CategoryId, cancellationToken))
             return NotFound(new { error = "Request not found" });
         if (request.Status is not ("Requested" or "Under Review"))
             return BadRequest(new { error = $"Cannot review request in '{request.Status}' status." });
@@ -266,13 +267,15 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
     }
 
     [HttpPost("{id}/allocate")]
-    [Authorize(Roles = "Admin,IT Support,IT Engineer,Store Manager")]
+    [Authorize(Roles = "Admin,IT Manager")]
     public async Task<IActionResult> AllocateRequest(string id, [FromBody] AllocateRequestBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.AssetId))
             return BadRequest(new { error = "Asset selection is required for allocation." });
         var request = await db.AssetRequests.FirstOrDefaultAsync(item => item.Id == id && item.PlantId == PlantScope.PlantId, cancellationToken);
         if (request is null)
+            return NotFound(new { error = "Request not found" });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, request.CategoryId, cancellationToken))
             return NotFound(new { error = "Request not found" });
         if (request.Status is not ("Approved" or "Reserved"))
             return BadRequest(new { error = $"Request must be 'Approved' before allocation. Current status: {request.Status}" });
@@ -282,6 +285,8 @@ public sealed class RequestsController(ApplicationDbContext db, IActivityService
             item.Id == body.AssetId && item.PlantId == PlantScope.PlantId && !item.IsDeleted, cancellationToken);
         if (asset is null)
             return BadRequest(new { error = "Selected asset does not exist in Chennai Plant." });
+        if (!await AssetCategoryAccess.CanAccessCategoryAsync(db, User, asset.CategoryId, cancellationToken))
+            return NotFound(new { error = "Selected asset does not exist in Chennai Plant." });
         if (asset.Status != "Available" || asset.CategoryId != request.CategoryId)
             return BadRequest(new { error = $"Asset {asset.AssetNumber} is not available for this request." });
 

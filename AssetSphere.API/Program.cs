@@ -52,6 +52,26 @@ builder.Services
             NameClaimType = ClaimTypes.Name,
             RoleClaimType = ClaimTypes.Role
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                var userId = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var tokenRole = principal?.FindFirstValue(ClaimTypes.Role);
+                var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+                var currentRole = string.IsNullOrWhiteSpace(userId)
+                    ? null
+                    : await db.Users.AsNoTracking()
+                        .Where(user => user.Id == userId && user.IsActive)
+                        .Select(user => user.Role)
+                        .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+                if (currentRole is null || !string.Equals(tokenRole, currentRole, StringComparison.Ordinal))
+                {
+                    context.Fail("User account is inactive or its role has changed.");
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorization();

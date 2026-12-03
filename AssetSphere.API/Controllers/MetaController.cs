@@ -85,7 +85,7 @@ public sealed class MetaController(
     }
 
     [HttpPost("locations")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateLocation([FromBody] LocationRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.PlantId) ||
@@ -133,10 +133,10 @@ public sealed class MetaController(
     }
 
     [HttpGet("categories")]
-    [AllowAnonymous]
+    [Authorize]
     public async Task<IActionResult> GetCategories(CancellationToken cancellationToken)
     {
-        var categories = await db.AssetCategories
+        var categories = await AssetCategoryAccess.ScopeCategories(db.AssetCategories, User, db)
             .OrderBy(category => category.Type)
             .ThenBy(category => category.Name)
             .Select(category => new
@@ -149,14 +149,15 @@ public sealed class MetaController(
                 category.Description,
                 category.Icon,
                 total_assets = db.Assets.Count(asset => asset.CategoryId == category.Id && asset.PlantId == PlantScope.PlantId && !asset.IsDeleted),
-                available_assets = db.Assets.Count(asset => asset.CategoryId == category.Id && asset.PlantId == PlantScope.PlantId && asset.Status == "Available" && !asset.IsDeleted)
+                available_assets = db.Assets.Count(asset => asset.CategoryId == category.Id && asset.PlantId == PlantScope.PlantId && asset.Status == "Available" && !asset.IsDeleted),
+                assigned_assets = db.Assets.Count(asset => asset.CategoryId == category.Id && asset.PlantId == PlantScope.PlantId && asset.Status == "Assigned" && !asset.IsDeleted)
             })
             .ToListAsync(cancellationToken);
         return Ok(new { categories });
     }
 
     [HttpPost("categories")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateCategory([FromBody] CategoryRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name) ||
@@ -235,41 +236,39 @@ public sealed class MetaController(
     }
 
     [HttpPost("employees")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateEmployee([FromBody] EmployeeRequest request, CancellationToken cancellationToken)
     {
         var employeeId = request.EmployeeId?.Trim().ToUpperInvariant();
         var normalizedEmployeeId = employeeId?.ToLowerInvariant();
         var fullName = request.FullName?.Trim();
-        var email = request.Email?.Trim().ToLowerInvariant();
-        var department = request.Department?.Trim();
-        var designation = request.Designation?.Trim();
+        var email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim().ToLowerInvariant();
+        var department = string.IsNullOrWhiteSpace(request.Department) ? null : request.Department.Trim();
+        var designation = string.IsNullOrWhiteSpace(request.Designation) ? null : request.Designation.Trim();
         var phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
 
         if (string.IsNullOrWhiteSpace(employeeId) ||
-            string.IsNullOrWhiteSpace(fullName) ||
-            string.IsNullOrWhiteSpace(email) ||
-            string.IsNullOrWhiteSpace(department) ||
-            string.IsNullOrWhiteSpace(designation))
+            string.IsNullOrWhiteSpace(fullName))
         {
-            return BadRequest(new { error = "Employee ID, name, email, department, and designation are required." });
+            return BadRequest(new { error = "Employee ID and name are required." });
         }
 
-        if (employeeId.Length > 50 || fullName.Length > 150 || email.Length > 200 ||
-            department.Length > 150 || designation.Length > 150 || (phone?.Length ?? 0) > 50)
+        if (employeeId.Length > 50 || fullName.Length > 150 || (email?.Length ?? 0) > 200 ||
+            (department?.Length ?? 0) > 150 || (designation?.Length ?? 0) > 150 || (phone?.Length ?? 0) > 50)
         {
             return BadRequest(new { error = "One or more employee fields exceed the maximum allowed length." });
         }
 
-        if (!MailAddress.TryCreate(email, out var mailAddress) ||
-            !mailAddress.Address.Equals(email, StringComparison.OrdinalIgnoreCase))
+        if (email is not null &&
+            (!MailAddress.TryCreate(email, out var mailAddress) ||
+             !mailAddress.Address.Equals(email, StringComparison.OrdinalIgnoreCase)))
         {
             return BadRequest(new { error = "Enter a valid email address." });
         }
 
         var employeeExists = await db.Employees.AnyAsync(employee =>
             employee.EmployeeId.ToLower() == normalizedEmployeeId ||
-            employee.Email.ToLower() == email, cancellationToken);
+            (email != null && employee.Email != null && employee.Email.ToLower() == email), cancellationToken);
         if (employeeExists)
         {
             return Conflict(new { error = "An employee with this ID or email already exists." });
@@ -310,6 +309,113 @@ public sealed class MetaController(
         });
     }
 
+    [HttpDelete("employees/{id}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> DeleteEmployee(string id, CancellationToken cancellationToken)
+    {
+        var employee = await db.Employees.FirstOrDefaultAsync(candidate =>
+            candidate.Id == id &&
+            candidate.Status == "Active" &&
+            candidate.PlantId == PlantScope.PlantId, cancellationToken);
+        if (employee is null)
+            return NotFound(new { error = "Active employee not found." });
+
+        if (await HasUserAccountAsync([employee.EmployeeId], cancellationToken))
+            return Conflict(new { error = "This employee has a user account. Deactivate that account from RoleDesk first." });
+
+        employee.Status = "Inactive";
+        await db.SaveChangesAsync(cancellationToken);
+        await LogAsync(
+            "EMPLOYEE_DEACTIVATED",
+            "Employee",
+            employee.Id,
+            employee.FullName,
+            $"Employee {employee.EmployeeId} removed from the active directory",
+            cancellationToken);
+
+        return Ok(new { message = "Employee removed from the active directory." });
+    }
+
+    [HttpPost("employees/bulk-delete")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> DeleteEmployees(
+        [FromBody] BulkDeleteEmployeesRequest request,
+        CancellationToken cancellationToken)
+    {
+        var employeeIds = (request.EmployeeIds ?? [])
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (employeeIds.Length == 0)
+            return BadRequest(new { error = "Select at least one employee to delete." });
+
+        var employees = new List<Employee>();
+        for (var offset = 0; offset < employeeIds.Length; offset += 1000)
+        {
+            var batch = employeeIds.Skip(offset).Take(1000).ToArray();
+            var batchEmployees = await db.Employees
+                .Where(employee =>
+                    batch.Contains(employee.Id) &&
+                    employee.Status == "Active" &&
+                    employee.PlantId == PlantScope.PlantId)
+                .ToListAsync(cancellationToken);
+            employees.AddRange(batchEmployees);
+        }
+
+        if (employees.Count != employeeIds.Length)
+            return NotFound(new { error = "One or more selected employees are missing or no longer active." });
+
+        var employeeNumbers = employees
+            .Select(employee => employee.EmployeeId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (await HasUserAccountAsync(employeeNumbers, cancellationToken))
+            return Conflict(new { error = "One or more selected employees have user accounts. Deactivate those accounts from RoleDesk first." });
+
+        foreach (var employee in employees)
+            employee.Status = "Inactive";
+
+        await db.SaveChangesAsync(cancellationToken);
+        foreach (var employee in employees)
+        {
+            await LogAsync(
+                "EMPLOYEE_DEACTIVATED",
+                "Employee",
+                employee.Id,
+                employee.FullName,
+                $"Employee {employee.EmployeeId} removed from the active directory",
+                cancellationToken);
+        }
+
+        return Ok(new
+        {
+            deleted_count = employees.Count,
+            message = $"{employees.Count} employee(s) removed from the active directory."
+        });
+    }
+
+    private async Task<bool> HasUserAccountAsync(
+        string[] employeeIds,
+        CancellationToken cancellationToken)
+    {
+        var normalizedEmployeeIds = employeeIds
+            .Select(employeeId => employeeId.ToLowerInvariant())
+            .ToArray();
+        for (var offset = 0; offset < normalizedEmployeeIds.Length; offset += 1000)
+        {
+            var batch = normalizedEmployeeIds.Skip(offset).Take(1000).ToArray();
+            if (await db.Users.AnyAsync(
+                    user => user.EmployeeId != null && batch.Contains(user.EmployeeId.ToLower()),
+                    cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     [HttpGet("vendors")]
     [AllowAnonymous]
     public async Task<IActionResult> GetVendors(CancellationToken cancellationToken)
@@ -336,7 +442,7 @@ public sealed class MetaController(
     }
 
     [HttpPost("vendors")]
-    [Authorize(Roles = "Admin,IT Support,Store Manager")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateVendor([FromBody] VendorRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Code))
@@ -402,6 +508,8 @@ public sealed class MetaController(
         string? Department,
         string? Designation,
         string? Phone);
+
+    public sealed record BulkDeleteEmployeesRequest(List<string>? EmployeeIds);
 
     public sealed record VendorRequest(
         string? Name,

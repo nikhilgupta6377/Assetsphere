@@ -29,6 +29,8 @@ public partial class Asset
 
     public string? LocationId { get; set; }
 
+    public string? DashboardLocationId { get; set; }
+
     public string Status { get; set; } = null!;
 
     public string Condition { get; set; } = null!;
@@ -71,6 +73,9 @@ public partial class Asset
 
     public virtual ICollection<AssetAuditItem> AssetAuditItems { get; set; } = new List<AssetAuditItem>();
 
+    public virtual ICollection<AssetDashboardSubfieldAssignment> DashboardSubfieldAssignments { get; set; } =
+        new List<AssetDashboardSubfieldAssignment>();
+
     public virtual AssetDisposal? AssetDisposal { get; set; }
 
     public virtual ICollection<AssetRequestAllocation> AssetRequestAllocations { get; set; } = new List<AssetRequestAllocation>();
@@ -86,6 +91,8 @@ public partial class Asset
     public virtual ICollection<LicenseRequest> LicenseRequests { get; set; } = new List<LicenseRequest>();
 
     public virtual Location? Location { get; set; }
+
+    public virtual AssetDashboardField? DashboardLocation { get; set; }
 
     public virtual ICollection<MaintenanceTicket> MaintenanceTickets { get; set; } = new List<MaintenanceTicket>();
 

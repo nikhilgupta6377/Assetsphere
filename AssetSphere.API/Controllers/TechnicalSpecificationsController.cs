@@ -30,7 +30,7 @@ public sealed class TechnicalSpecificationsController(ITechnicalSpecificationSer
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     [ProducesResponseType(typeof(TechnicalSpecificationFieldResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<TechnicalSpecificationFieldResponse>> CreateField(
@@ -49,7 +49,7 @@ public sealed class TechnicalSpecificationsController(ITechnicalSpecificationSer
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     [ProducesResponseType(typeof(TechnicalSpecificationFieldResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -65,7 +65,7 @@ public sealed class TechnicalSpecificationsController(ITechnicalSpecificationSer
     }
 
     [HttpPatch("{id}/enabled")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> SetEnabled(
@@ -79,7 +79,7 @@ public sealed class TechnicalSpecificationsController(ITechnicalSpecificationSer
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin,IT Support")]
+    [Authorize(Roles = "Admin")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteField(

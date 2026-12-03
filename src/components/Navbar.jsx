@@ -7,13 +7,16 @@ import {
   ChevronDown,
   ShieldCheck,
   LogOut,
-  QrCode
+  QrCode,
+  KeyRound,
+  X
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { api } from "../services/api.js";
 const Navbar = ({
   currentPath,
-  onOpenSearch,
+  searchQuery,
+  onSearchQueryChange,
   onOpenNotifications,
   onNavigate,
   unreadCount,
@@ -21,6 +24,38 @@ const Navbar = ({
 }) => {
   const { user, logout } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showPasswordDialog, setShowPasswordDialog] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordNotice, setPasswordNotice] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setPasswordError("");
+    setPasswordNotice("");
+    if (passwordForm.new_password !== passwordForm.confirm_password) {
+      setPasswordError("New password and confirmation do not match.");
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const response = await api.changePassword(passwordForm);
+      setPasswordForm({ current_password: "", new_password: "", confirm_password: "" });
+      setPasswordNotice(response.message || "Password changed successfully.");
+    } catch (error) {
+      setPasswordError(error.message || "Unable to change password.");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+  const closePasswordDialog = () => {
+    if (savingPassword) return;
+    setShowPasswordDialog(false);
+    setPasswordForm({ current_password: "", new_password: "", confirm_password: "" });
+    setPasswordError("");
+    setPasswordNotice("");
+  };
   useEffect(() => {
     if (!user) return;
     const refreshUnreadCount = () => {
@@ -54,20 +89,18 @@ const Navbar = ({
       ] }, b.path))
     ] }),
     /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
-      /* @__PURE__ */ jsxs(
-        "button",
-        {
-          onClick: onOpenSearch,
-          className: "flex items-center gap-2 px-3 py-1.5 text-xs text-slate-400 hover:text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors w-56 justify-between group",
-          children: [
-            /* @__PURE__ */ jsxs("span", { className: "flex items-center gap-2", children: [
-              /* @__PURE__ */ jsx(Search, { className: "w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600" }),
-              /* @__PURE__ */ jsx("span", { className: "truncate", children: "Search system..." })
-            ] }),
-            /* @__PURE__ */ jsx("kbd", { className: "px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded", children: "\u2318K" })
-          ]
-        }
-      ),
+      /* @__PURE__ */ jsxs("label", { className: "flex items-center gap-2 px-3 py-1.5 text-xs text-slate-400 bg-slate-50 border border-slate-200 rounded-lg w-56 group focus-within:ring-2 focus-within:ring-indigo-500", children: [
+        /* @__PURE__ */ jsx(Search, { className: "w-3.5 h-3.5 shrink-0 text-slate-400 group-focus-within:text-indigo-600" }),
+        /* @__PURE__ */ jsx("input", {
+          type: "search",
+          value: searchQuery,
+          onChange: (event) => onSearchQueryChange(event.target.value),
+          placeholder: "Search this page...",
+          "aria-label": "Search the current page",
+          className: "min-w-0 flex-1 bg-transparent text-xs text-slate-700 placeholder-slate-400 focus:outline-none"
+        }),
+        /* @__PURE__ */ jsx("kbd", { className: "shrink-0 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded", children: "Ctrl K" })
+      ] }),
       /* @__PURE__ */ jsx(
         "button",
         {
@@ -111,10 +144,23 @@ const Navbar = ({
           /* @__PURE__ */ jsxs("div", { className: "px-2 py-1.5 border-b border-slate-100 mb-1 flex items-center justify-between", children: [
             /* @__PURE__ */ jsxs("div", { children: [
               /* @__PURE__ */ jsx("span", { className: "text-[10px] font-bold uppercase tracking-wider text-slate-400 block", children: "Active User" }),
-              /* @__PURE__ */ jsx("span", { className: "text-xs font-semibold text-slate-900 block truncate", children: user?.email })
+              /* @__PURE__ */ jsx("span", { className: "text-xs font-semibold text-slate-900 block truncate", children: user?.email || user?.employee_id })
             ] }),
-            /* @__PURE__ */ jsx("span", { className: "text-[10px] bg-indigo-50 text-indigo-700 font-medium px-1.5 py-0.5 rounded border border-indigo-200", children: "Demo RBAC" })
           ] }),
+          /* @__PURE__ */ jsx("button", {
+            type: "button",
+            onClick: () => {
+              setShowUserMenu(false);
+              setPasswordError("");
+              setPasswordNotice("");
+              setShowPasswordDialog(true);
+            },
+            className: "w-full p-1.5 text-xs text-slate-700 hover:bg-indigo-50 rounded-lg flex items-center gap-2 font-medium",
+            children: [
+              /* @__PURE__ */ jsx(KeyRound, { className: "w-3.5 h-3.5 text-indigo-600" }),
+              /* @__PURE__ */ jsx("span", { children: "Change password" })
+            ]
+          }),
           /* @__PURE__ */ jsx("div", { className: "border-t border-slate-100 mt-2 pt-1", children: /* @__PURE__ */ jsxs(
             "button",
             {
@@ -130,7 +176,36 @@ const Navbar = ({
             }
           ) })
         ] })
-      ] })
+      ] }),
+      showPasswordDialog && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4", children: /* @__PURE__ */ jsxs("div", { role: "dialog", "aria-modal": "true", "aria-labelledby": "change-password-heading", className: "w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex items-start justify-between", children: [
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx("h2", { id: "change-password-heading", className: "text-lg font-bold text-slate-900", children: "Change password" }),
+            /* @__PURE__ */ jsx("p", { className: "mt-1 text-sm text-slate-500", children: "Use at least 12 characters." })
+          ] }),
+          /* @__PURE__ */ jsx("button", { type: "button", onClick: closePasswordDialog, disabled: savingPassword, "aria-label": "Close password dialog", className: "rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-50", children: /* @__PURE__ */ jsx(X, { className: "h-5 w-5" }) })
+        ] }),
+        /* @__PURE__ */ jsxs("form", { onSubmit: handlePasswordChange, className: "mt-5 space-y-4", children: [
+          /* @__PURE__ */ jsxs("label", { className: "block space-y-1.5 text-sm font-medium text-slate-700", children: [
+            "Current password",
+            /* @__PURE__ */ jsx("input", { type: "password", required: true, autoComplete: "current-password", value: passwordForm.current_password, onChange: (event) => setPasswordForm({ ...passwordForm, current_password: event.target.value }), className: "w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" })
+          ] }),
+          /* @__PURE__ */ jsxs("label", { className: "block space-y-1.5 text-sm font-medium text-slate-700", children: [
+            "New password",
+            /* @__PURE__ */ jsx("input", { type: "password", required: true, minLength: 12, autoComplete: "new-password", value: passwordForm.new_password, onChange: (event) => setPasswordForm({ ...passwordForm, new_password: event.target.value }), className: "w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" })
+          ] }),
+          /* @__PURE__ */ jsxs("label", { className: "block space-y-1.5 text-sm font-medium text-slate-700", children: [
+            "Confirm new password",
+            /* @__PURE__ */ jsx("input", { type: "password", required: true, minLength: 12, autoComplete: "new-password", value: passwordForm.confirm_password, onChange: (event) => setPasswordForm({ ...passwordForm, confirm_password: event.target.value }), className: "w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" })
+          ] }),
+          passwordError && /* @__PURE__ */ jsx("p", { role: "alert", className: "text-sm text-rose-600", children: passwordError }),
+          passwordNotice && /* @__PURE__ */ jsx("p", { role: "status", className: "text-sm text-emerald-700", children: passwordNotice }),
+          /* @__PURE__ */ jsxs("div", { className: "flex justify-end gap-2 border-t border-slate-100 pt-4", children: [
+            /* @__PURE__ */ jsx("button", { type: "button", onClick: closePasswordDialog, disabled: savingPassword, className: "rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100", children: "Cancel" }),
+            /* @__PURE__ */ jsx("button", { type: "submit", disabled: savingPassword, className: "rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50", children: savingPassword ? "Saving..." : "Update password" })
+          ] })
+        ] })
+      ] }) })
     ] })
   ] });
 };

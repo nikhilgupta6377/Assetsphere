@@ -30,8 +30,8 @@ const AuthProvider = ({ children }) => {
     window.addEventListener("auth:expired", handleExpired);
     return () => window.removeEventListener("auth:expired", handleExpired);
   }, []);
-  const login = async (email, pass) => {
-    const res = await api.login(email, pass);
+  const login = async (employeeId, pass) => {
+    const res = await api.login(employeeId, pass);
     setAuthToken(res.token);
     setUser(res.user);
   };

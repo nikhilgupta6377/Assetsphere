@@ -7,13 +7,17 @@ public partial class User
 {
     public string Id { get; set; } = null!;
 
-    public string Email { get; set; } = null!;
+    public string EmployeeId { get; set; } = null!;
+
+    public string? Email { get; set; }
 
     public string PasswordHash { get; set; } = null!;
 
     public string FullName { get; set; } = null!;
 
     public string Role { get; set; } = null!;
+
+    public bool IsActive { get; set; }
 
     public string? PlantId { get; set; }
 
@@ -36,6 +40,8 @@ public partial class User
     public virtual ICollection<LicenseRequest> LicenseRequestRequesterUsers { get; set; } = new List<LicenseRequest>();
 
     public virtual Plant? Plant { get; set; }
+
+    public virtual ICollection<UserAssetCategory> AssignedCategories { get; set; } = new List<UserAssetCategory>();
 
     public virtual ICollection<SoftwareLicense> SoftwareLicenses { get; set; } = new List<SoftwareLicense>();
 }

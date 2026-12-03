@@ -106,7 +106,7 @@ public sealed class AuditsController(ApplicationDbContext db, IActivityService a
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,IT Support,Approver")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateSession([FromBody] CreateAuditBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.Title) || string.IsNullOrWhiteSpace(body.PlantId))
@@ -178,7 +178,7 @@ public sealed class AuditsController(ApplicationDbContext db, IActivityService a
     }
 
     [HttpPost("{id}/scan")]
-    [Authorize(Roles = "Admin,IT Support,Approver,IT Engineer")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Scan(string id, [FromBody] ScanAuditBody body, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(body.AssetQuery))
@@ -271,7 +271,7 @@ public sealed class AuditsController(ApplicationDbContext db, IActivityService a
     }
 
     [HttpPost("{id}/complete")]
-    [Authorize(Roles = "Admin,IT Support,Approver")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Complete(string id, CancellationToken cancellationToken)
     {
         var session = await db.AuditSessions.FirstOrDefaultAsync(item =>

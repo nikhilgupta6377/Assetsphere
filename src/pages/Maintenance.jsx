@@ -277,10 +277,10 @@ const Maintenance = ({ onNavigate, initialStatusFilter = "all" }) => {
         /* @__PURE__ */ jsx("td", { className: "py-3 px-4", children: /* @__PURE__ */ jsx(StatusBadge, { status: tkt.status, size: "sm" }) }),
         /* @__PURE__ */ jsx("td", { className: "py-3 px-4", children: /* @__PURE__ */ jsxs("div", { className: "space-y-1", children: [
           /* @__PURE__ */ jsx(StatusBadge, { status: tkt.approval_status === "Pending" ? "Pending Approval" : tkt.approval_status, size: "sm" }),
-          tkt.approval_status === "Pending" && tkt.approval_approver_user_id === user?.id && /* @__PURE__ */ jsx("button", { onClick: () => onNavigate(`/maintenance/approval/${tkt.id}`), className: "block text-[10px] font-semibold text-indigo-600 hover:underline", children: "Review" }),
+          tkt.approval_status === "Pending" && tkt.approval_approver_user_id === user?.id && user?.role !== "IT Supporter" && /* @__PURE__ */ jsx("button", { onClick: () => onNavigate(`/maintenance/approval/${tkt.id}`), className: "block text-[10px] font-semibold text-indigo-600 hover:underline", children: "Review" }),
           tkt.approval_comments && /* @__PURE__ */ jsx("p", { className: "max-w-48 text-[10px] text-slate-500 truncate", title: tkt.approval_comments, children: tkt.approval_comments })
         ] }) }),
-        /* @__PURE__ */ jsx("td", { className: "py-3 px-4 text-right", children: /* @__PURE__ */ jsx(
+        /* @__PURE__ */ jsx("td", { className: "py-3 px-4 text-right", children: user?.role === "Admin" && /* @__PURE__ */ jsx(
           "button",
           {
             onClick: () => openUpdateModal(tkt),

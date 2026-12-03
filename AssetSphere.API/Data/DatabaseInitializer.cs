@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AssetSphere.API.Data.Entities;
+using AssetSphere.API.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace AssetSphere.API.Data;
@@ -17,20 +18,25 @@ public static class DatabaseInitializer
             await db.Database.SqlQueryRaw<int>(
                 "SELECT CASE WHEN OBJECT_ID(N'dbo.plants', N'U') IS NULL THEN 0 ELSE 1 END AS [Value]")
                 .SingleAsync(cancellationToken) == 1;
-        if (!hasExistingSchema)
+        var hasAppliedMigrations = hasExistingSchema &&
+            (await db.Database.GetAppliedMigrationsAsync(cancellationToken)).Any();
+        if (!hasExistingSchema || hasAppliedMigrations)
             await db.Database.MigrateAsync(cancellationToken);
 
-        var legacyAdminUsers = await db.Users
-            .Where(user => user.Role == "Super Admin")
-            .ToListAsync(cancellationToken);
-        foreach (var user in legacyAdminUsers)
-            user.Role = "Admin";
+        await EnsureUserManagementSchemaAsync(db, cancellationToken);
 
-        var legacyRoleUsers = await db.Users
-            .Where(user => user.Role == "IT Administrator")
-            .ToListAsync(cancellationToken);
-        foreach (var user in legacyRoleUsers)
-            user.Role = "IT Support";
+        var usersWithLegacyRoles = await db.Users.ToListAsync(cancellationToken);
+        foreach (var user in usersWithLegacyRoles)
+        {
+            user.Role = user.Role switch
+            {
+                "Admin" or "Super Admin" => "Admin",
+                "IT Manager" => "IT Manager",
+                _ => "IT Supporter"
+            };
+            if (user.Role != "Admin" && user.PlantId is null)
+                user.PlantId = PlantScope.PlantId;
+        }
 
         var legacyRoleEmployees = await db.Employees
             .Where(employee => employee.Designation == "IT Administrator")
@@ -38,7 +44,7 @@ public static class DatabaseInitializer
         foreach (var employee in legacyRoleEmployees)
             employee.Designation = "IT Support";
 
-        if (legacyAdminUsers.Count > 0 || legacyRoleUsers.Count > 0 || legacyRoleEmployees.Count > 0)
+        if (usersWithLegacyRoles.Count > 0 || legacyRoleEmployees.Count > 0)
             await db.SaveChangesAsync(cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync(
@@ -204,10 +210,12 @@ public static class DatabaseInitializer
                 new User
                 {
                     Id = "usr-admin",
+                    EmployeeId = "USR-ADMIN",
                     Email = "admin@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("admin123"),
                     FullName = "Siddharth Varma (Admin)",
                     Role = "Admin",
+                    IsActive = true,
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
@@ -215,10 +223,12 @@ public static class DatabaseInitializer
                 new User
                 {
                     Id = "usr-itadmin",
+                    EmployeeId = "USR-ITADMIN",
                     Email = "it.admin@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("itadmin123"),
                     FullName = "Vikramaditya Rao",
-                    Role = "IT Support",
+                    Role = "IT Supporter",
+                    IsActive = true,
                     PlantId = "plant-chennai",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
@@ -227,10 +237,12 @@ public static class DatabaseInitializer
                 new User
                 {
                     Id = "usr-itmanager",
+                    EmployeeId = "USR-ITMANAGER",
                     Email = "it.manager@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("itmanager123"),
                     FullName = "Aarav Menon",
                     Role = "IT Manager",
+                    IsActive = true,
                     PlantId = "plant-chennai",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
@@ -239,10 +251,12 @@ public static class DatabaseInitializer
                 new User
                 {
                     Id = "usr-itsupervisor",
+                    EmployeeId = "USR-ITSUPERVISOR",
                     Email = "it.supervisor@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("itsupervisor123"),
                     FullName = "Nithin Kumar",
-                    Role = "IT Supervisor",
+                    Role = "IT Supporter",
+                    IsActive = true,
                     PlantId = "plant-chennai",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
@@ -251,10 +265,12 @@ public static class DatabaseInitializer
                 new User
                 {
                     Id = "usr-itengineer",
+                    EmployeeId = "USR-ITENGINEER",
                     Email = "it.engineer@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("itengineer123"),
                     FullName = "Karthik Iyer",
-                    Role = "IT Engineer",
+                    Role = "IT Supporter",
+                    IsActive = true,
                     PlantId = "plant-chennai",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
@@ -263,10 +279,12 @@ public static class DatabaseInitializer
                 new User
                 {
                     Id = "usr-storemanager",
+                    EmployeeId = "USR-STOREMANAGER",
                     Email = "store.manager@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("storemanager123"),
                     FullName = "Madhav Krishnan",
-                    Role = "Store Manager",
+                    Role = "IT Supporter",
+                    IsActive = true,
                     PlantId = "plant-chennai",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
@@ -275,10 +293,12 @@ public static class DatabaseInitializer
                 new User
                 {
                     Id = "usr-employee",
+                    EmployeeId = "EMP-CHE-001",
                     Email = "rahul.sharma@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("employee123"),
                     FullName = "Rahul Sharma",
-                    Role = "Employee",
+                    Role = "IT Supporter",
+                    IsActive = true,
                     PlantId = "plant-chennai",
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
@@ -287,10 +307,13 @@ public static class DatabaseInitializer
                 new User
                 {
                     Id = "usr-auditor",
+                    EmployeeId = "USR-APPROVER",
                     Email = "approver@dixon.demo",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("approver123"),
                     FullName = "Meenakshi Sundaram",
-                    Role = "Approver",
+                    Role = "IT Supporter",
+                    IsActive = true,
+                    PlantId = PlantScope.PlantId,
                     DepartmentId = "dept-it-che",
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
@@ -310,7 +333,9 @@ public static class DatabaseInitializer
             {
                 existingApprover.Email = "approver@dixon.demo";
                 existingApprover.PasswordHash = BCrypt.Net.BCrypt.HashPassword("approver123");
-                existingApprover.Role = "Approver";
+                existingApprover.Role = "IT Supporter";
+                existingApprover.IsActive = true;
+                existingApprover.PlantId = PlantScope.PlantId;
                 existingApprover.UpdatedAt = DateTime.UtcNow;
             }
         }
@@ -443,7 +468,153 @@ public static class DatabaseInitializer
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await SyncUsersToEmployeesAsync(db, cancellationToken);
         await MigrateLegacyCategorySpecificationFieldsAsync(db, cancellationToken);
+    }
+
+    private static async Task SyncUsersToEmployeesAsync(
+        ApplicationDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var employees = await db.Employees.ToListAsync(cancellationToken);
+        var employeeById = new Dictionary<string, Employee>(StringComparer.OrdinalIgnoreCase);
+        foreach (var employee in employees)
+            employeeById.TryAdd(employee.EmployeeId, employee);
+        var users = await db.Users
+            .AsNoTracking()
+            .Select(user => new
+            {
+                user.EmployeeId,
+                user.FullName,
+                user.Role,
+                user.PlantId,
+                user.IsActive,
+                Department = user.Department == null ? null : user.Department.Name
+            })
+            .ToListAsync(cancellationToken);
+
+        foreach (var user in users)
+        {
+            if (string.IsNullOrWhiteSpace(user.EmployeeId))
+                continue;
+
+            var status = user.IsActive ? "Active" : "Inactive";
+            if (employeeById.TryGetValue(user.EmployeeId, out var employee))
+            {
+                if (!string.Equals(employee.Status, status, StringComparison.OrdinalIgnoreCase))
+                    employee.Status = status;
+                continue;
+            }
+
+            employee = new Employee
+            {
+                Id = $"emp-{Guid.NewGuid():N}",
+                EmployeeId = user.EmployeeId,
+                FullName = user.FullName,
+                Department = user.Department,
+                PlantId = user.PlantId ?? PlantScope.PlantId,
+                Designation = user.Role,
+                Status = status
+            };
+            db.Employees.Add(employee);
+            employeeById.Add(user.EmployeeId, employee);
+        }
+
+        if (db.ChangeTracker.HasChanges())
+            await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static async Task EnsureUserManagementSchemaAsync(
+        ApplicationDbContext db,
+        CancellationToken cancellationToken)
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF COL_LENGTH(N'dbo.users', N'employee_id') IS NULL
+                ALTER TABLE dbo.users ADD employee_id nvarchar(50) NULL;
+            IF COL_LENGTH(N'dbo.users', N'is_active') IS NULL
+                ALTER TABLE dbo.users ADD is_active bit NOT NULL
+                    CONSTRAINT DF_users_is_active DEFAULT (1) WITH VALUES;
+
+            IF EXISTS (
+                SELECT 1
+                FROM sys.columns
+                WHERE object_id = OBJECT_ID(N'dbo.users')
+                    AND name = N'email'
+                    AND is_nullable = 0
+            )
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM sys.indexes
+                    WHERE object_id = OBJECT_ID(N'dbo.users')
+                        AND name = N'UQ_users_email'
+                )
+                    DROP INDEX UQ_users_email ON dbo.users;
+
+                ALTER TABLE dbo.users ALTER COLUMN email nvarchar(200) NULL;
+            END;
+
+            IF COL_LENGTH(N'dbo.users', N'employee_id') IS NOT NULL
+            BEGIN
+                UPDATE user_account
+                SET employee_id = employee.employee_id
+                FROM dbo.users AS user_account
+                INNER JOIN dbo.employees AS employee
+                    ON employee.email = user_account.email
+                WHERE user_account.employee_id IS NULL
+                    AND user_account.email IS NOT NULL;
+
+                UPDATE dbo.users
+                SET employee_id = UPPER(CONCAT(N'USR-', REPLACE(id, N'usr-', N'')))
+                WHERE employee_id IS NULL OR LTRIM(RTRIM(employee_id)) = N'';
+
+                ALTER TABLE dbo.users ALTER COLUMN employee_id nvarchar(50) NOT NULL;
+            END;
+
+            IF EXISTS (
+                SELECT 1 FROM sys.indexes
+                WHERE object_id = OBJECT_ID(N'dbo.users')
+                    AND name = N'UQ_users_email'
+                    AND filter_definition IS NULL
+            )
+                DROP INDEX UQ_users_email ON dbo.users;
+            IF NOT EXISTS (
+                SELECT 1 FROM sys.indexes
+                WHERE object_id = OBJECT_ID(N'dbo.users')
+                    AND name = N'UQ_users_email'
+                    AND filter_definition IS NOT NULL
+            )
+                CREATE UNIQUE INDEX UQ_users_email
+                    ON dbo.users (email)
+                    WHERE email IS NOT NULL;
+
+            IF NOT EXISTS (
+                SELECT 1 FROM sys.indexes
+                WHERE object_id = OBJECT_ID(N'dbo.users')
+                    AND name = N'UQ_users_employee_id'
+            )
+                CREATE UNIQUE INDEX UQ_users_employee_id
+                    ON dbo.users (employee_id);
+
+            IF OBJECT_ID(N'dbo.user_asset_categories', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.user_asset_categories
+                (
+                    user_id nvarchar(50) NOT NULL,
+                    category_id nvarchar(50) NOT NULL,
+                    created_at datetime2(0) NOT NULL
+                        CONSTRAINT DF_user_asset_categories_created_at DEFAULT (SYSUTCDATETIME()),
+                    CONSTRAINT PK_user_asset_categories PRIMARY KEY (user_id, category_id),
+                    CONSTRAINT FK_user_asset_categories_user FOREIGN KEY (user_id)
+                        REFERENCES dbo.users (id) ON DELETE CASCADE,
+                    CONSTRAINT FK_user_asset_categories_category FOREIGN KEY (category_id)
+                        REFERENCES dbo.asset_categories (id) ON DELETE CASCADE
+                );
+                CREATE INDEX IX_user_asset_categories_category_id
+                    ON dbo.user_asset_categories (category_id);
+            END;
+            """,
+            cancellationToken);
     }
 
     private static async Task MigrateLegacyCategorySpecificationFieldsAsync(
